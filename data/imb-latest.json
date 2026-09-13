@@ -1,1 +1,1 @@
-{"dayKey": "20260912", "day": [], "night": [], "updatedAt": null, "fetchedAt": "2026-09-12 20:55:01", "source": "worker r2"}
+{"dayKey": "20260913", "day": [], "night": [{"t": 1789315260000, "d": 1647, "in": 13336, "out": 14983, "ts": 1789315311310}], "updatedAt": "2026-09-13T16:01:51.310Z", "fetchedAt": "2026-09-14 00:02:00", "source": "worker r2"}
