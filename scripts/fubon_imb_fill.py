@@ -127,14 +127,14 @@ def _login_exchange():
     key = os.environ.get("FUBON_API_KEY")
     cert_b64 = os.environ.get("FUBON_CERT_B64")
     cert_pass = os.environ.get("FUBON_CERT_PASS") or None
-    pwd = os.environ.get("FUBON_PWD") or None
+    pwd = None  # 交易密碼只接受本機 config，雲端環境不放（見檔頭「只放…不放交易密碼」）
     cert_path = None
     if not (pid and key and cert_b64):  # 本機測試 fallback
         cfg_dir = Path(r"E:\CyndiTD\Program\config\fubon")
         c = json.loads((cfg_dir / "config.json").read_text(encoding="utf-8"))["fubon"]
         pid = pid or c["id"]
         key = key or c.get("api_key")
-        pwd = pwd or c.get("password") or None
+        pwd = c.get("password") or None
         cert_pass = cert_pass or c.get("cert_password") or None
         cert_path = str(cfg_dir / Path(c["cert_path"]).name)
     else:
@@ -148,9 +148,10 @@ def _login_exchange():
         r = sdk.apikey_login(pid, key, cert_path, cert_pass)
         if not getattr(r, "is_success", False):
             # 2026-11-30：API Key 失效（message="API認證,APIKEY尚未申請"）時退回帳密＋憑證登入。
-            # 雲端沒有 FUBON_PWD 就維持原本的失敗行為，不影響 CI。
+            # pwd 只在本機 config 分支取得；雲端取不到 pwd 就維持原本的失敗行為，不影響 CI。
             api_msg = str(getattr(r, "message", r))
-            if not pwd:
+            # 只有「APIKEY 未申請／失效」才退回帳密登入；憑證錯、網路錯直接失敗，不要每次失敗都再登入一次。
+            if "尚未申請" not in api_msg or not pwd:
                 raise SystemExit("fubon apikey_login FAIL: %s" % api_msg)
             print("apikey_login failed (%s) -> fallback legacy login" % api_msg, flush=True)
             r = sdk.login(pid, pwd, cert_path, cert_pass)
