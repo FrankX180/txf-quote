@@ -129,6 +129,7 @@ def _login_exchange():
     cert_pass = os.environ.get("FUBON_CERT_PASS") or None
     pwd = None  # 交易密碼只接受本機 config，雲端環境不放（見檔頭「只放…不放交易密碼」）
     cert_path = None
+    tmp_cert = False
     if not (pid and key and cert_b64):  # 本機測試 fallback
         cfg_dir = Path(r"E:\CyndiTD\Program\config\fubon")
         c = json.loads((cfg_dir / "config.json").read_text(encoding="utf-8"))["fubon"]
@@ -139,6 +140,7 @@ def _login_exchange():
         cert_path = str(cfg_dir / Path(c["cert_path"]).name)
     else:
         fd, cert_path = tempfile.mkstemp(suffix=".pfx")
+        tmp_cert = True
         with os.fdopen(fd, "wb") as fh:
             fh.write(base64.b64decode(cert_b64))
     from fubon_neo.sdk import FubonSDK
@@ -158,13 +160,17 @@ def _login_exchange():
             if not getattr(r, "is_success", False):
                 raise SystemExit("fubon login FAIL: %s / legacy: %s" % (api_msg, getattr(r, "message", r)))
         tok = sdk.exchange_realtime_token()
-        return tok if isinstance(tok, str) else getattr(tok, "data", tok)
+        tok = tok if isinstance(tok, str) else getattr(tok, "data", tok)
+        if not isinstance(tok, str) or not tok:
+            raise SystemExit("fubon token empty after login")
+        return tok
     finally:
         try:
             sdk.logout()
         except Exception:
             pass
-        if os.environ.get("FUBON_CERT_B64") and cert_path:
+        # 只刪自己建的 tempfile；不看 env，避免「有 CERT_B64 卻走本機分支」時誤刪真憑證
+        if tmp_cert and cert_path:
             try:
                 os.remove(cert_path)
             except OSError:
