@@ -2020,6 +2020,20 @@ def main():
     except Exception as e:
         print("WARN pg extend", e)
 
+    # 期交所「當日未平倉」尚未揭露時，未平倉欄位是空的 → 解析成 0.0。
+    # 三法人同時 0 不可能是真值；若照 0 寫進檔，前端「淨進出」會把昨天整批水位
+    # 算成今天的平倉量（2026-11-30 14:31 事故：外資顯示 +106,700 口假訊號）。
+    # 一律當「未揭露」→ 值設 None，前端顯示「—」，等 15:00 後官網補齊。
+    _today8 = datetime.now(TZ).strftime("%Y%m%d")
+    for rec in history:
+        if (
+            _ymd8(rec.get("date")) == _today8
+            and float(rec.get("foreign") or 0) == 0.0
+            and float(rec.get("trust") or 0) == 0.0
+            and float(rec.get("dealer") or 0) == 0.0
+        ):
+            rec["foreign"] = rec["trust"] = rec["dealer"] = rec["retail"] = None
+
     for rec in history:
         rec["retail"] = retail_from_inst(rec.get("foreign"), rec.get("trust"), rec.get("dealer"))
 
@@ -2182,6 +2196,30 @@ def main():
         sources.append("next_night_ah")
     # 寫檔前再併＋拒縮短：雲端日常 SSOT＝repo 長歷史，不靠本機 PG
     history = refuse_history_shrink(history, HIST_N)
+    # repo 舊檔會把「同日缺欄」用舊值補回（14:31 那筆 0 就是這樣回填的），
+    # 所以併檔後再清一次：今日未揭露 → 值與 delta/cum 全 None，不留假訊號。
+    for rec in history:
+        if (
+            _ymd8(rec.get("date")) == _today8
+            and float(rec.get("foreign") or 0) == 0.0
+            and float(rec.get("trust") or 0) == 0.0
+            and float(rec.get("dealer") or 0) == 0.0
+        ):
+            for k in (
+                "foreign",
+                "trust",
+                "dealer",
+                "retail",
+                "foreignDelta",
+                "trustDelta",
+                "dealerDelta",
+                "retailDelta",
+                "foreignCum",
+                "trustCum",
+                "dealerCum",
+                "retailCum",
+            ):
+                rec[k] = None
     # 2026-11-06：前端「今日日盤段」的漲跌基準＝今晨夜盤收盤。但夜盤 15:00 一換段，
     # night 就變成下一交易日的，今晨那段收盤會消失，日盤漲跌會在傍晚前後從 +850 跳回舊口徑。
     # 趁 night 還屬於 day0 時把收盤釘在 history[0].nightClose，前端優先讀它（沒有才退回 night.close）。
