@@ -144,25 +144,46 @@ def parse_taifex_inst_csv(text: str):
         if len(d) != 8 or not d.isdigit():
             continue
         try:
-            net = float(str(row[13]).replace(",", "") or 0)
+            raw_net = str(row[13]).replace(",", "").strip()
+        except (TypeError, ValueError):
+            continue
+        slot = bags.setdefault(
+            d,
+            {
+                "foreign": 0.0,
+                "trust": 0.0,
+                "dealer": 0.0,
+                "_hit": False,
+                "_prods": set(),
+                "_blank": set(),
+            },
+        )
+        code = TAIFEX_PROD_CODE.get(prod)
+        if raw_net == "":
+            # 未平倉尚未揭露：期交所該欄空白，不可當 0（2026-11-30 事故）。
+            # 只要任一商品空白，該身份別整體視為未揭露，不准用部分和冒充合計。
+            slot["_blank"].add(key)
+            slot["_hit"] = True
+            if code:
+                slot["_prods"].add(code)
+            continue
+        try:
+            net = float(raw_net)
         except ValueError:
             continue
         div = float(TAIFEX_PRODS[prod])
-        slot = bags.setdefault(
-            d, {"foreign": 0.0, "trust": 0.0, "dealer": 0.0, "_hit": False, "_prods": set()}
-        )
         slot[key] = float(slot.get(key) or 0) + net / div
         slot["_hit"] = True
-        code = TAIFEX_PROD_CODE.get(prod)
         if code:
             slot["_prods"].add(code)
     out = {}
     for d, slot in bags.items():
         if not slot.get("_hit"):
             continue
-        f = round(float(slot["foreign"]), 2)
-        t = round(float(slot["trust"]), 2)
-        de = round(float(slot["dealer"]), 2)
+        blanks = slot.get("_blank") or set()
+        f = None if "foreign" in blanks else round(float(slot["foreign"]), 2)
+        t = None if "trust" in blanks else round(float(slot["trust"]), 2)
+        de = None if "dealer" in blanks else round(float(slot["dealer"]), 2)
         out[d] = {
             "foreign": f,
             "trust": t,
@@ -212,24 +233,44 @@ def parse_taifex_inst_html(html: str, d8: str) -> dict:
         if not key:
             continue
         try:
-            net = float(str(netv).replace(",", "") or 0)
-        except ValueError:
+            raw_net = str(netv).replace(",", "").strip()
+        except (TypeError, ValueError):
             continue
         slot = bags.setdefault(
-            d8, {"foreign": 0.0, "trust": 0.0, "dealer": 0.0, "_saw": set(), "_prods": set()}
+            d8,
+            {
+                "foreign": 0.0,
+                "trust": 0.0,
+                "dealer": 0.0,
+                "_saw": set(),
+                "_prods": set(),
+                "_blank": set(),
+            },
         )
+        code = code_map.get(cur)
+        if raw_net == "":
+            # 未平倉未揭露：空白不可當 0（同 CSV 路徑，2026-11-30 事故）
+            slot["_blank"].add(key)
+            slot["_saw"].add(key)
+            if code:
+                slot["_prods"].add(code)
+            continue
+        try:
+            net = float(raw_net)
+        except ValueError:
+            continue
         slot[key] = float(slot.get(key) or 0) + net / float(TAIFEX_PRODS[cur])
         slot["_saw"].add(key)
-        code = code_map.get(cur)
         if code:
             slot["_prods"].add(code)
     out = {}
     for d, slot in bags.items():
         if not set(need) <= slot.get("_saw", set()):
             continue
-        f = round(float(slot["foreign"]), 2)
-        t = round(float(slot["trust"]), 2)
-        de = round(float(slot["dealer"]), 2)
+        blanks = slot.get("_blank") or set()
+        f = None if "foreign" in blanks else round(float(slot["foreign"]), 2)
+        t = None if "trust" in blanks else round(float(slot["trust"]), 2)
+        de = None if "dealer" in blanks else round(float(slot["dealer"]), 2)
         out[d] = {
             "foreign": f,
             "trust": t,
@@ -758,6 +799,9 @@ def load_pg_tx_only(date8: str):
                 conn.close()
         except Exception:
             pass
+    # 三類全 0 不可能是真值（PG 當日列還空著就寫 0）；一律當未揭露，別讓 txOnly 帶假 0。
+    if all(float(out.get(k) or 0) == 0.0 for k in ("foreign", "trust", "dealer")):
+        out = {"foreign": None, "trust": None, "dealer": None, "total": None}
     return out
 
 
@@ -2234,6 +2278,17 @@ def main():
         except Exception as e:
             print("WARN nightClose", e)
     history = enrich_history_cum(history)
+    # enrich 會把 *Cum 重新寫回每一列（含今日），guard2 的清空會被蓋掉；
+    # 今日未揭露（三值全 None）時累計也不該有值，這裡在 enrich 之後再清一次。
+    for rec in history:
+        if (
+            _ymd8(rec.get("date")) == _today8
+            and rec.get("foreign") is None
+            and rec.get("trust") is None
+            and rec.get("dealer") is None
+        ):
+            for k in ("foreignCum", "trustCum", "dealerCum", "retailCum"):
+                rec[k] = None
     tx_only = load_pg_tx_only(ymd8(date) or date)
     payload = {
         "fetchedAt": datetime.now(TZ).strftime("%Y-%m-%d %H:%M:%S"),

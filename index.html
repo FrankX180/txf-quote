@@ -2548,10 +2548,10 @@
           // 舊算法顯示 −2,129（簡模式 −2,150））。改後 A（日盤段）＋B（夜盤段）＝C（今日合計）仍成立。
           // 基準一律用 dayPrev：night.close → history[0].nightClose → hist[1].close（取不到才退回）。
           _prevClose: dayPrev,
-          foreign: oiNetFlow ? (Number(cF || 0) - bF) : cF,
-          trust: oiNetFlow ? (Number(cT || 0) - bT) : cT,
-          dealer: oiNetFlow ? (Number(cD || 0) - bD) : cD,
-          retail: oiNetFlow ? (Number(cR || 0) - bR) : cR,
+          foreign: oiNetFlow ? (cF == null || bF == null ? null : Number(cF) - Number(bF)) : cF,
+          trust: oiNetFlow ? (cT == null || bT == null ? null : Number(cT) - Number(bT)) : cT,
+          dealer: oiNetFlow ? (cD == null || bD == null ? null : Number(cD) - Number(bD)) : cD,
+          retail: oiNetFlow ? (cR == null || bR == null ? null : Number(cR) - Number(bR)) : cR,
         });
       }
       if (!nextNightOk && nightOk) {
@@ -8242,7 +8242,7 @@
     markChips();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.32";
+        const VER = "4.33";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
