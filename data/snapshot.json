@@ -1,5 +1,5 @@
 {
-  "fetchedAt": "2026-11-30 14:39:28",
+  "fetchedAt": "2026-11-30 14:47:39",
   "source": "yahoo tw.stock StockServices.stockList WTX& WCDF& WCCF&",
   "session": "",
   "night": {
@@ -55,7 +55,7 @@
     "CRefPrice": "39350",
     "CDiff": "1932",
     "CDiffRate": "4.91",
-    "CTotalVolume": "67825",
+    "CTotalVolume": "113889",
     "CDate": "20261130",
     "CTime": "134459",
     "inMarket": "54963",
