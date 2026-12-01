@@ -1483,6 +1483,27 @@ def night_close_from_kline(night_date8):
         return None
 
 
+def night_close_from_snap_any(night_date8):
+    """收盤後仍可用的夜盤收盤價：讀 snapshot 的 night 段（不看 session 與新鮮度），
+    但要求 night 的日期與指定夜盤段一致。
+
+    2026-12-01：1 分 K 若整份缺失，night_close_from_kline 會回 None，導致
+    「已收盤」的夜盤列寫成 close=null（前端整列消失）。這裡用快照最後價墊底。
+    """
+    if not SNAP.exists():
+        return None
+    try:
+        snap = json.loads(SNAP.read_text(encoding="utf-8"))
+        n = snap.get("night") or {}
+        nd = str(n.get("CDate") or "").replace("-", "")[:8]
+        if nd and night_date8 and nd != str(night_date8):
+            return None
+        v = n.get("CLastPrice")
+        return float(v) if v not in (None, "") else None
+    except Exception:
+        return None
+
+
 def night_close_from_snap():
     """快照夜盤即時價。必須是夜盤快照且新鮮，否則回 None（Rumi 審查 M2）。"""
     if not SNAP.exists():
@@ -1607,6 +1628,8 @@ def fetch_latest_night(day_hist_date: str, base_row: dict | None = None):
         _live_night = _ns <= now < _ns + timedelta(hours=14)
         nclose = close if (_live_night and close is not None) else night_close_from_kline(d8)
         if nclose is None:
+            nclose = night_close_from_snap_any(d8)
+        if nclose is None:
             # Rumi N3：holidays.json 漏列平日休市日時，d 會被當成夜盤起跑日但 K 線查不到收盤，
             # 前端 nightOk 失敗→整列靜默消失。至少留一行 log 可追。
             print("WARN night close missing", d8)
@@ -1726,6 +1749,8 @@ def fetch_next_night(day_hist_date: str, base_row: dict | None = None):
         _ns = datetime.combine(d, datetime.min.time(), TZ) + timedelta(hours=15)
         live = _ns <= now < _ns + timedelta(hours=14)
         nclose = close if (live and close is not None) else night_close_from_kline(d8)
+        if nclose is None:
+            nclose = night_close_from_snap_any(d8)
         row = {
             "date": d8,
             "tradeDate": td,
@@ -2334,9 +2359,10 @@ def main():
             # 舊檔沒這欄位時永遠 SKIP，新欄位就落不了地。
             "txOnly": obj.get("txOnly"),
             "h0": {k: h0.get(k) for k in keys},
-            "night": {k: n.get(k) for k in ("date", "foreign", "trust", "dealer", "retail", "foreignDelta", "trustDelta", "dealerDelta", "retailDelta", "close")},
+            "night": {k: n.get(k) for k in ("date", "foreign", "trust", "dealer", "retail", "foreignDelta", "trustDelta", "dealerDelta", "retailDelta", "close", "unitNote")},
             # 2026-10-31 補：nextNight 是獨立一列，不納入比對的話它變了也不會寫檔
-            "nextNight": {k: (obj.get("nextNight") or {}).get(k) for k in ("date", "tradeDate", "close", "foreignDelta", "trustDelta", "dealerDelta", "retailDelta")},
+            # 2026-12-01 補：unitNote 一併比對，否則「夜盤進行中（未完成）」標籤會因數值未變而殘留
+            "nextNight": {k: (obj.get("nextNight") or {}).get(k) for k in ("date", "tradeDate", "close", "foreignDelta", "trustDelta", "dealerDelta", "retailDelta", "unitNote")},
         }
 
     if OUT.exists():
