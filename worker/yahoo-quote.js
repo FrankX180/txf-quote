@@ -736,11 +736,14 @@ async function maybeHealNightChips(env) {
     const nnDate = String(nn.date || "").replace(/\D/g, "");
     const nnTradeDate = String(nn.tradeDate || "").replace(/\D/g, "");
     const hasDelta = nn.foreignDelta !== null && nn.foreignDelta !== undefined;
-    const ready = hasDelta && (nnDate === ymd || nnTradeDate === todayYmd);
+    // 2026-12-01：盤中寫出的列是「夜盤進行中（未完成）」，它的 date／tradeDate 跟收盤後完全一樣，
+    // 只看日期會在 06:20 誤判已定案 → 必須排除進行中的標籤。
+    const isPendingRow = /進行中/.test(String(nn.unitNote || ""));
+    const ready = hasDelta && !isPendingRow && (nnDate === ymd || nnTradeDate === todayYmd);
     if (ready) {
       return { ok: true, reason: "night-chips-ready", date: nnDate, tradeDate: nnTradeDate, skipped: true };
     }
-    const trig = await triggerGithubWorkflow(env, `night-chips-pending need=${ymd}/${todayYmd} got=${nnDate || "none"}/${nnTradeDate || "none"}`);
+    const trig = await triggerGithubWorkflow(env, `night-chips-pending need=${ymd}/${todayYmd} got=${nnDate || "none"}/${nnTradeDate || "none"}`, { stateKey: "last_dispatch_night" });
     // 2026-12-01 修：只有真的送出去才記節流時間。原本先寫再送，dispatch 失敗（無 token／限流）
     // 也會被記一筆，接下來 2 分鐘的重試全被擋掉。
     if (trig && trig.ok) {
@@ -2622,6 +2625,15 @@ export default {
       )
     );
     await ensureHolidays(); // 休市日 SSOT（模組快取 12h）
+    // 2026-12-01：夜盤籌碼定案守護必須排在 shouldRunCron 早退「之前」。
+    // shouldRunCron 在週一 <08:45、週二～五 05:10–08:44、週六 >=05:10 都回 false，
+    // 而夜盤定案窗是 06:20–10:00——掛在早退後面等於 2/3 的窗口永遠不執行。
+    // 它自帶星期與時段閘門，和 maybeHealTwn 同一種處理方式。
+    ctx.waitUntil(
+      maybeHealNightChips(env)
+        .then((ncRes) => { if (ncRes && !ncRes.skipped) console.log("night-chips cron triggered", JSON.stringify(ncRes).slice(0, 300)); })
+        .catch((e) => console.error("night-chips cron failed", String((e && e.message) || e)))
+    );
     // 0 毫秒極速跳脫：週末、休市大空窗、颱風假熔斷中，完全不啟動任何非同步工作，CPU 耗時 0ms
     if (!shouldRunCron(nowMs)) return;
 
@@ -2651,10 +2663,6 @@ export default {
           const chipsRes = await maybeHealChips(env);
           if (chipsRes && !chipsRes.skipped) console.log("chips cron triggered", JSON.stringify(chipsRes).slice(0, 300));
         } catch (e) { console.error("chips cron failed", String((e && e.message) || e)); }
-        try {
-          const ncRes = await maybeHealNightChips(env);
-          if (ncRes && !ncRes.skipped) console.log("night-chips cron triggered", JSON.stringify(ncRes).slice(0, 300));
-        } catch (e) { console.error("night-chips cron failed", String((e && e.message) || e)); }
         try {
           await maybeRefreshTmf(env);
         } catch (e) {
