@@ -695,7 +695,10 @@ async function maybeHealChips(env) {
 // 背景：夜盤 05:00 收盤後資料不再變動，maybeHealGithub 認為「不 stale」不再 dispatch，
 // GitHub 自己的 cron 又被大幅降頻（實測 100 次只觸發 2 次），結果 06:20–10:00 這段
 // 完全沒有人叫 update-quote，今晨夜盤段（nextNight）永遠停在未結算。
-// 判準：GitHub 上的 uncovered.json 的 nextNight 還是「昨天開始的夜盤、foreignDelta 有值」才算定案。
+// 判準：GitHub 上的 uncovered.json 的 nextNight 就是今晨那段夜盤才算定案。
+// 2026-12-01 修：不再只比「昨天」。夜盤段有兩個日期——date＝開跑日（週二～五＝昨天、週六＝週五）、
+// tradeDate＝所屬交易日（週二～五＝今天、週六＝下週一）。連假後第一交易日與週六各有一種對不上，
+// 所以兩個都認：date═昨天 或 tradeDate═今天，任一成立即定案。
 async function maybeHealNightChips(env) {
   const now = Date.now();
   const p = twParts(now);
@@ -705,26 +708,32 @@ async function maybeHealNightChips(env) {
   if (p.hm < 620 || p.hm > 1000) return { ok: false, reason: "outside-night-window", skipped: true };
 
   const lastDispatch = await getHealState(env, "last_night_chips_dispatch");
+  // D1 讀不到時 fail-closed（同 maybeHealGithub 的 S04#11 前例）：
+  // Number(undefined)=NaN 會讓節流恆不生效，每分鐘都進 dispatch 路徑。
+  if (lastDispatch && lastDispatch.err) return { ok: false, reason: "db-unreadable", skipped: true };
   if (lastDispatch && now - Number(lastDispatch.ts) < HEAL_CHIPS_INTERVAL_MS) {
     return { ok: false, reason: "night-chips-throttled", skipped: true };
   }
 
-  // 今晨夜盤段＝昨天（台北）開始的那場夜盤
+  // 今晨夜盤段的兩個可認日期
   const yDate = new Date(now + 8 * 3600 * 1000 - 86400 * 1000);
   const ymd = yDate.toISOString().slice(0, 10).replace(/-/g, "");
+  const todayYmd = `${p.y}${p.mo}${p.d}`;
   try {
     const r = await fetch(HEAL_GH_UNCOVERED, { headers: { "Cache-Control": "no-cache" }, cf: { cacheTtl: 0, cacheEverything: false }, signal: fetchSignal(UPSTREAM_TIMEOUT_MS) });
     if (!r.ok) return { ok: false, reason: "gh-unc-fetch-" + r.status };
     const j = await r.json();
     const nn = j.nextNight || {};
     const nnDate = String(nn.date || "").replace(/\D/g, "");
-    const ready = nnDate === ymd && nn.foreignDelta !== null && nn.foreignDelta !== undefined;
+    const nnTradeDate = String(nn.tradeDate || "").replace(/\D/g, "");
+    const hasDelta = nn.foreignDelta !== null && nn.foreignDelta !== undefined;
+    const ready = hasDelta && (nnDate === ymd || nnTradeDate === todayYmd);
     if (ready) {
-      return { ok: true, reason: "night-chips-ready", date: nnDate, skipped: true };
+      return { ok: true, reason: "night-chips-ready", date: nnDate, tradeDate: nnTradeDate, skipped: true };
     }
     await setHealState(env, "last_night_chips_dispatch", now, "night-pending");
-    const trig = await triggerGithubWorkflow(env, `night-chips-pending need=${ymd} got=${nnDate || "none"}`);
-    return { ok: trig.ok, trigger: trig, needDate: ymd, gotDate: nnDate };
+    const trig = await triggerGithubWorkflow(env, `night-chips-pending need=${ymd}/${todayYmd} got=${nnDate || "none"}/${nnTradeDate || "none"}`);
+    return { ok: trig.ok, trigger: trig, needDate: ymd, needTradeDate: todayYmd, gotDate: nnDate, gotTradeDate: nnTradeDate };
   } catch (e) {
     return { ok: false, reason: String((e && e.message) || e).slice(0, 120) };
   }
