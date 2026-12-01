@@ -1,5 +1,6 @@
 # 盤中：奇摩 1/5/15 分。收盤後：富邦 DJ 1 分補齊。
 import json
+import calendar
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -217,10 +218,9 @@ def fetch_fubon_1m():
         # 修正：往前推月份直到不晚於現在＋1 天。
         guard = 0
         while dt > now + timedelta(days=1) and guard < 24:
-            try:
-                dt = dt.replace(year=dt.year - 1, month=12) if dt.month == 1 else dt.replace(month=dt.month - 1)
-            except ValueError:
-                break
+            ty, tm = (dt.year - 1, 12) if dt.month == 1 else (dt.year, dt.month - 1)
+            last = calendar.monthrange(ty, tm)[1]
+            dt = dt.replace(year=ty, month=tm, day=min(dt.day, last))
             guard += 1
         try:
             c = float(closes[i])
@@ -316,8 +316,9 @@ def main():
         "stale": bool(src_failed),
         "source": " / ".join(src),
         "contract": "WTX&",
-        "night_1m": n1 if n1 else (on if src_failed else n1),
-        "day_1m": d1 if d1 else (od if src_failed else d1),
+        # 該場 1m 這次抓不到（空）就保留舊值，不要用空陣列蓋掉歷史。
+        "night_1m": n1 if n1 else on,
+        "day_1m": d1 if d1 else od,
         "night_5m": n5,
         "day_5m": d5,
         "night_15m": n15,
