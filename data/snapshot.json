@@ -1,5 +1,5 @@
 {
-  "fetchedAt": "2026-12-01 08:21:37",
+  "fetchedAt": "2026-12-01 08:40:50",
   "source": "yahoo tw.stock StockServices.stockList WTX& WCDF& WCCF&",
   "session": "",
   "night": {
@@ -20,7 +20,7 @@
     "CTime": "045958",
     "inMarket": "15683",
     "outMarket": "12989",
-    "marketStatus": "close",
+    "marketStatus": "preopen",
     "CBidPrice1": "41141",
     "CBidSize1": "1",
     "CAskPrice1": "41145",
