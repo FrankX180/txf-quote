@@ -68,7 +68,10 @@ jobs:
       cancel-in-progress: false
     runs-on: ubuntu-latest
     steps:
+      # 2026-12-01：取上一個 job 剛 push 的最新 master，不能沿用觸發時的 sha（否則線上落後一輪）
       - uses: actions/checkout@v7
+        with:
+          ref: master
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
