@@ -157,7 +157,11 @@ jobs:
       cancel-in-progress: false
     runs-on: ubuntu-latest
     steps:
+      # 2026-12-01：必須取「fetch job 剛 push 的最新 master」，不能沿用觸發時的 sha。
+      # 少了 ref 就會用 run 觸發當下的 commit build，線上永遠落後一輪（今晨夜盤停在 05:07）。
       - uses: actions/checkout@v7
+        with:
+          ref: master
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
