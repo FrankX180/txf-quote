@@ -691,6 +691,46 @@ async function maybeHealChips(env) {
 }
 
 
+// 2026-12-01：06:20–10:00 夜盤籌碼定案守護。
+// 背景：夜盤 05:00 收盤後資料不再變動，maybeHealGithub 認為「不 stale」不再 dispatch，
+// GitHub 自己的 cron 又被大幅降頻（實測 100 次只觸發 2 次），結果 06:20–10:00 這段
+// 完全沒有人叫 update-quote，今晨夜盤段（nextNight）永遠停在未結算。
+// 判準：GitHub 上的 uncovered.json 的 nextNight 還是「昨天開始的夜盤、foreignDelta 有值」才算定案。
+async function maybeHealNightChips(env) {
+  const now = Date.now();
+  const p = twParts(now);
+  const wd = TW_WD_FMT.format(new Date(now));
+  // 週日沒有夜盤；週一早上補的是週五夜盤（週六窗口已處理）。
+  if (wd === "Sun" || wd === "Mon") return { ok: false, reason: "no-night-window-today", skipped: true };
+  if (p.hm < 620 || p.hm > 1000) return { ok: false, reason: "outside-night-window", skipped: true };
+
+  const lastDispatch = await getHealState(env, "last_night_chips_dispatch");
+  if (lastDispatch && now - Number(lastDispatch.ts) < HEAL_CHIPS_INTERVAL_MS) {
+    return { ok: false, reason: "night-chips-throttled", skipped: true };
+  }
+
+  // 今晨夜盤段＝昨天（台北）開始的那場夜盤
+  const yDate = new Date(now + 8 * 3600 * 1000 - 86400 * 1000);
+  const ymd = yDate.toISOString().slice(0, 10).replace(/-/g, "");
+  try {
+    const r = await fetch(HEAL_GH_UNCOVERED, { headers: { "Cache-Control": "no-cache" }, cf: { cacheTtl: 0, cacheEverything: false }, signal: fetchSignal(UPSTREAM_TIMEOUT_MS) });
+    if (!r.ok) return { ok: false, reason: "gh-unc-fetch-" + r.status };
+    const j = await r.json();
+    const nn = j.nextNight || {};
+    const nnDate = String(nn.date || "").replace(/\D/g, "");
+    const ready = nnDate === ymd && nn.foreignDelta !== null && nn.foreignDelta !== undefined;
+    if (ready) {
+      return { ok: true, reason: "night-chips-ready", date: nnDate, skipped: true };
+    }
+    await setHealState(env, "last_night_chips_dispatch", now, "night-pending");
+    const trig = await triggerGithubWorkflow(env, `night-chips-pending need=${ymd} got=${nnDate || "none"}`);
+    return { ok: trig.ok, trigger: trig, needDate: ymd, gotDate: nnDate };
+  } catch (e) {
+    return { ok: false, reason: String((e && e.message) || e).slice(0, 120) };
+  }
+}
+
+
 function normalizeSite(url) {
   const s = (url.searchParams.get("site") || "txf").slice(0, 32);
   return /^[a-zA-Z0-9_-]+$/.test(s) ? s : "txf";
@@ -2589,6 +2629,10 @@ export default {
           const chipsRes = await maybeHealChips(env);
           if (chipsRes && !chipsRes.skipped) console.log("chips cron triggered", JSON.stringify(chipsRes).slice(0, 300));
         } catch (e) { console.error("chips cron failed", String((e && e.message) || e)); }
+        try {
+          const ncRes = await maybeHealNightChips(env);
+          if (ncRes && !ncRes.skipped) console.log("night-chips cron triggered", JSON.stringify(ncRes).slice(0, 300));
+        } catch (e) { console.error("night-chips cron failed", String((e && e.message) || e)); }
         try {
           await maybeRefreshTmf(env);
         } catch (e) {
