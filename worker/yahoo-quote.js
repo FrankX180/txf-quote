@@ -703,8 +703,9 @@ async function maybeHealNightChips(env) {
   const now = Date.now();
   const p = twParts(now);
   const wd = TW_WD_FMT.format(new Date(now));
-  // 週日沒有夜盤；週一早上補的是週五夜盤（週六窗口已處理）。
-  if (wd === "Sun" || wd === "Mon") return { ok: false, reason: "no-night-window-today", skipped: true };
+  // 週日沒有夜盤（週六早上的窗口已在昨天處理）。
+  // 2026-12-01 修：週一也要跑——週六窗口若沒成功，週一早上是最後補救機會（目標＝上週五夜盤）。
+  if (wd === "Sun") return { ok: false, reason: "no-night-window-today", skipped: true };
   if (p.hm < 620 || p.hm > 1000) return { ok: false, reason: "outside-night-window", skipped: true };
 
   const lastDispatch = await getHealState(env, "last_night_chips_dispatch");
@@ -716,8 +717,16 @@ async function maybeHealNightChips(env) {
   }
 
   // 今晨夜盤段的兩個可認日期
-  const yDate = new Date(now + 8 * 3600 * 1000 - 86400 * 1000);
-  const ymd = yDate.toISOString().slice(0, 10).replace(/-/g, "");
+  // ymd＝最近一個有夜盤的營業日（週二～五＝昨天、週六與週一＝上週五），不是單純減一天。
+  const ymd = (() => {
+    let d = new Date(now + 8 * 3600 * 1000 - 86400 * 1000);
+    for (let i = 0; i < 5; i++) {
+      const dow = d.getUTCDay(); // 0=Sun 6=Sat
+      if (dow !== 0 && dow !== 6) return d.toISOString().slice(0, 10).replace(/-/g, "");
+      d = new Date(d.getTime() - 86400 * 1000);
+    }
+    return "";
+  })();
   const todayYmd = `${p.y}${p.mo}${p.d}`;
   try {
     const r = await fetch(HEAL_GH_UNCOVERED, { headers: { "Cache-Control": "no-cache" }, cf: { cacheTtl: 0, cacheEverything: false }, signal: fetchSignal(UPSTREAM_TIMEOUT_MS) });
@@ -731,8 +740,12 @@ async function maybeHealNightChips(env) {
     if (ready) {
       return { ok: true, reason: "night-chips-ready", date: nnDate, tradeDate: nnTradeDate, skipped: true };
     }
-    await setHealState(env, "last_night_chips_dispatch", now, "night-pending");
     const trig = await triggerGithubWorkflow(env, `night-chips-pending need=${ymd}/${todayYmd} got=${nnDate || "none"}/${nnTradeDate || "none"}`);
+    // 2026-12-01 修：只有真的送出去才記節流時間。原本先寫再送，dispatch 失敗（無 token／限流）
+    // 也會被記一筆，接下來 2 分鐘的重試全被擋掉。
+    if (trig && trig.ok) {
+      await setHealState(env, "last_night_chips_dispatch", now, "night-pending");
+    }
     return { ok: trig.ok, trigger: trig, needDate: ymd, needTradeDate: todayYmd, gotDate: nnDate, gotTradeDate: nnTradeDate };
   } catch (e) {
     return { ok: false, reason: String((e && e.message) || e).slice(0, 120) };
