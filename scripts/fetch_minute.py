@@ -191,6 +191,19 @@ def fetch_fubon_1m():
     vols = chunks[5].split(",") if len(chunks) > 5 else []
     now = datetime.now(TZ)
     y, m = now.year, now.month
+    # 2026-12-01：djbcd 只有 ddHHmm、沒有年月，錨點不能只看「現在的月」。
+    # 月初（當月尚無資料）時最新 bar 還停在上一／上上月（12/1 凌晨最新是 11/28，dd=28），
+    # 整批會被解成未來日期；反之舊月份月初的 dd=1、2 會被誤標成本月。
+    # 以「最新 bar 的 dd 是否大於今天＋1」判定是否要退回上個月（跨年一併處理）。
+    if codes:
+        try:
+            _newest_dd = int(codes[-1][:2])
+            if _newest_dd > now.day + 1:
+                m -= 1
+                if m < 1:
+                    m, y = 12, y - 1
+        except (ValueError, IndexError):
+            pass
     prev_dd = None
     stamps = []
     for code in reversed(codes):
@@ -314,6 +327,10 @@ def main():
         "fetchedAt": (old.get("fetchedAt") if src_failed and old.get("fetchedAt")
                       else datetime.now(TZ).strftime("%Y-%m-%d %H:%M:%S")),
         "stale": bool(src_failed),
+        # 2026-12-01：night／day 分開標記。兩者共用 stale 時，「夜盤沒抓到、日盤有」會回報
+        # stale=false，前端以為新鮮、夜盤 1 分 K 卻停在舊值（靜默失敗）。
+        "night_stale": bool(not n1 and on),
+        "day_stale": bool(not d1 and od),
         "source": " / ".join(src),
         "contract": "WTX&",
         # 該場 1m 這次抓不到（空）就保留舊值，不要用空陣列蓋掉歷史。
