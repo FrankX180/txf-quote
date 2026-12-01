@@ -210,6 +210,18 @@ def fetch_fubon_1m():
         dt = stamps[i] if i < len(stamps) else None
         if dt is None:
             continue
+        # 2026-12-01：djbcd 的 code 只有 ddHHmm，沒有月份。月初（當月尚無資料）時
+        # 富邦最新 K 還停在上一／上上月，會被當成本月同一天 → 未來日期
+        # （12/1 凌晨把 11/28 解成 12/28），後續 trim_days 先砍真實資料、
+        # fix_future_ts 再把未來資料丟掉，1 分 K 整份變 0 筆。
+        # 修正：往前推月份直到不晚於現在＋1 天。
+        guard = 0
+        while dt > now + timedelta(days=1) and guard < 24:
+            try:
+                dt = dt.replace(year=dt.year - 1, month=12) if dt.month == 1 else dt.replace(month=dt.month - 1)
+            except ValueError:
+                break
+            guard += 1
         try:
             c = float(closes[i])
         except (TypeError, ValueError):
@@ -276,8 +288,10 @@ def main():
             src.append("fubon 1m")
         except Exception as e:
             print("WARN fubon 1m failed (%s)" % e, flush=True)
-    n1 = fix_future_ts(trim_days(merge_bars(on, yn, fn)))
-    d1 = fix_future_ts(trim_days(merge_bars(od, yd, fd)))
+    # 2026-12-01：先修未來時間戳再 trim。原本先 trim 會只留「未來日期」那 10 天，
+    # 把真實的最後 10 天（含昨晚夜盤）整批砍掉，fix_future_ts 之後再把未來資料丟光 → 1m 變 0 筆。
+    n1 = trim_days(fix_future_ts(merge_bars(on, yn, fn)))
+    d1 = trim_days(fix_future_ts(merge_bars(od, yd, fd)))
     n5, d5, n15, d15 = [], [], [], []
     old = json.loads(OUT.read_text(encoding="utf-8")) if OUT.exists() else {}
     if do_y:
@@ -302,8 +316,8 @@ def main():
         "stale": bool(src_failed),
         "source": " / ".join(src),
         "contract": "WTX&",
-        "night_1m": n1,
-        "day_1m": d1,
+        "night_1m": n1 if n1 else (on if src_failed else n1),
+        "day_1m": d1 if d1 else (od if src_failed else d1),
         "night_5m": n5,
         "day_5m": d5,
         "night_15m": n15,
