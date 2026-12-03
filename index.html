@@ -5529,7 +5529,8 @@
         ctx.fillText(lab, Math.min(padL + cw - 20, Math.max(padL + 20, x)), ty);
       }
       // 盤中這一根 1 分 K 還沒落地時，最高/最低只會停在上一根（例：08:53 高 41380，標註卻停在 08:46 的 41369）。
-      // 用 sessTrack（MIS 推流即時高低，與報價列同源）補正，並用發生時間定位（2026-12-03）。
+      // ①sessTrack＝推流即時極值，帶發生時間，可用時間回推 X；②sessOHLC＝已落地 1 分 K ＋ 推流，與報價列同一口徑。
+      // sessOHLC 不帶時間，只能畫在最後一根上（盤中未落地 K 的近似位置）（2026-12-03）。
       if (!twnSim && daySpan < 2 && pts.length) {
         const trE = sessTrack[sessKey()];
         const idxAt = (t) => {
@@ -5541,8 +5542,8 @@
         if (trE && trE.h != null && trE.h > hiV) { hiV = trE.h; hiI = idxAt(trE.hT); }
         if (trE && trE.l != null && trE.l < loV) { loV = trE.l; loI = idxAt(trE.lT); }
         // sessOHLC＝已落地 1 分 K ＋ 推流即時高低，與報價列同一口徑；補上重整後 sessTrack 看不到的當日極值
-        if (so0 && so0.h != null && so0.h > hiV) { hiV = so0.h; hiI = (trE && trE.h === so0.h) ? idxAt(trE.hT) : pts.length - 1; }
-        if (so0 && so0.l != null && so0.l < loV) { loV = so0.l; loI = (trE && trE.l === so0.l) ? idxAt(trE.lT) : pts.length - 1; }
+        if (so0 && so0.h != null && so0.h > hiV) { hiV = so0.h; hiI = pts.length - 1; }
+        if (so0 && so0.l != null && so0.l < loV) { loV = so0.l; loI = pts.length - 1; }
       }
       if (hiV > -Infinity) markExt(hiI, hiV, true);
       if (loV < Infinity) markExt(loI, loV, false);
@@ -8258,7 +8259,7 @@
     markChips();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.38";
+        const VER = "4.39";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
