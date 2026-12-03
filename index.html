@@ -5530,9 +5530,12 @@
       }
       // 盤中這一根 1 分 K 還沒落地時，最高/最低只會停在上一根（例：08:53 高 41380，標註卻停在 08:46 的 41369）。
       // ①sessTrack＝推流即時極值，帶發生時間，可用時間回推 X；②sessOHLC＝已落地 1 分 K ＋ 推流，與報價列同一口徑。
-      // sessOHLC 不帶時間，只能畫在最後一根上（盤中未落地 K 的近似位置）（2026-12-03）。
+      // sessOHLC 不帶時間，只能畫在最後一根上（盤中未落地 K 的近似位置）。
+      // 註：兩者都不經 dropPxSpikes，刻意跟報價列「高／低」同口徑（見 sessOHLC 1559 行）；曲線丟尖刺、標註不丟是預期行為。
       if (!twnSim && daySpan < 2 && pts.length) {
-        const trE = sessTrack[sessKey()];
+        // 切盤瞬間 sessTrack 還留著上一盤的值（touchSessTrack 要等新 tick 才重設），必須驗日期，否則會標出前一夜的價（2026-12-03）
+        const trE0 = sessTrack[sessKey()];
+        const trE = (trE0 && trE0.date === tradingDayKey()) ? trE0 : null;
         const idxAt = (t) => {
           if (!pts.length) return 0;
           if (!(t > 0)) return pts.length - 1;
@@ -8259,7 +8262,7 @@
     markChips();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.39";
+        const VER = "4.40";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
