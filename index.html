@@ -5540,6 +5540,9 @@
         };
         if (trE && trE.h != null && trE.h > hiV) { hiV = trE.h; hiI = idxAt(trE.hT); }
         if (trE && trE.l != null && trE.l < loV) { loV = trE.l; loI = idxAt(trE.lT); }
+        // sessOHLC＝已落地 1 分 K ＋ 推流即時高低，與報價列同一口徑；補上重整後 sessTrack 看不到的當日極值
+        if (so0 && so0.h != null && so0.h > hiV) { hiV = so0.h; hiI = (trE && trE.h === so0.h) ? idxAt(trE.hT) : pts.length - 1; }
+        if (so0 && so0.l != null && so0.l < loV) { loV = so0.l; loI = (trE && trE.l === so0.l) ? idxAt(trE.lT) : pts.length - 1; }
       }
       if (hiV > -Infinity) markExt(hiI, hiV, true);
       if (loV < Infinity) markExt(loI, loV, false);
