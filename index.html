@@ -1489,10 +1489,10 @@
       const d = tradingDayKey();
       let t = sessTrack[sk];
       if (!t || t.date !== d) {
-        sessTrack[sk] = { date: d, o: px, h: px, l: px };
+        sessTrack[sk] = { date: d, o: px, h: px, l: px, hT: Date.now(), lT: Date.now() };
       } else {
-        if (px > t.h) t.h = px;
-        if (px < t.l) t.l = px;
+        if (px > t.h) { t.h = px; t.hT = Date.now(); }
+        if (px < t.l) { t.l = px; t.lT = Date.now(); }
       }
     }
     function sessOHLC() {
@@ -5528,6 +5528,19 @@
         const ty = up ? Math.max(padT + 11, y - 8) : Math.min(padT + chP - 2, y + 14);
         ctx.fillText(lab, Math.min(padL + cw - 20, Math.max(padL + 20, x)), ty);
       }
+      // 盤中這一根 1 分 K 還沒落地時，最高/最低只會停在上一根（例：08:53 高 41380，標註卻停在 08:46 的 41369）。
+      // 用 sessTrack（MIS 推流即時高低，與報價列同源）補正，並用發生時間定位（2026-12-03）。
+      if (!twnSim && daySpan < 2 && pts.length) {
+        const trE = sessTrack[sessKey()];
+        const idxAt = (t) => {
+          if (!pts.length) return 0;
+          if (!(t > 0)) return pts.length - 1;
+          for (let i = pts.length - 1; i >= 0; i--) if (pts[i].time <= t) return i;
+          return 0;
+        };
+        if (trE && trE.h != null && trE.h > hiV) { hiV = trE.h; hiI = idxAt(trE.hT); }
+        if (trE && trE.l != null && trE.l < loV) { loV = trE.l; loI = idxAt(trE.lT); }
+      }
       if (hiV > -Infinity) markExt(hiI, hiV, true);
       if (loV < Infinity) markExt(loI, loV, false);
 
@@ -8242,7 +8255,7 @@
     markChips();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.37";
+        const VER = "4.38";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
