@@ -158,6 +158,17 @@ def parse_taifex_inst_csv(text: str):
                 "_blank": set(),
             },
         )
+        # 成交多空淨額（col 7，14:00 起即有）：未平倉未揭露時用來推今日水位（見 fetch_taifex_inst_hist）
+        try:
+            _tn = str(row[7]).replace(",", "").strip()
+            _tv = float(_tn) if _tn not in ("", "-") else None
+        except (TypeError, ValueError, IndexError):
+            _tv = None
+        _tr = slot.setdefault("_tr", {})
+        if _tv is None:
+            slot.setdefault("_trbad", set()).add(key)
+        else:
+            _tr[key] = _tr.get(key, 0.0) + _tv / float(TAIFEX_PRODS[prod])
         code = TAIFEX_PROD_CODE.get(prod)
         if raw_net == "":
             # 未平倉尚未揭露：期交所該欄空白，不可當 0（2026-11-30 事故）。
@@ -184,12 +195,19 @@ def parse_taifex_inst_csv(text: str):
         f = None if "foreign" in blanks else round(float(slot["foreign"]), 2)
         t = None if "trust" in blanks else round(float(slot["trust"]), 2)
         de = None if "dealer" in blanks else round(float(slot["dealer"]), 2)
+        _tr = slot.get("_tr") or {}
+        _trbad = slot.get("_trbad") or set()
+        trade = {
+            k: (round(_tr[k], 2) if k in _tr and k not in _trbad else None)
+            for k in ("foreign", "trust", "dealer")
+        }
         out[d] = {
             "foreign": f,
             "trust": t,
             "dealer": de,
             "retail": retail_from_inst(f, t, de),
             "instProds": sorted(slot.get("_prods") or []),
+            "trade": trade,
         }
     return out
 
@@ -331,7 +349,36 @@ def fetch_taifex_inst_hist(n: int = TAIFEX_WIN):
         # 2026-11-24：futContractsDateDown 已回 HTML 空頁（590 bytes）拿不到 CSV，fallback 抓 GET 頁面
         m = fetch_taifex_inst_page_hist(3)
     dates = sorted(m.keys(), reverse=True)[:n]
-    return [(d, m[d]) for d in dates]
+    rows = [(d, m[d]) for d in dates]
+    _estimate_latest_from_trade(rows)
+    return rows
+
+
+def _estimate_latest_from_trade(rows):
+    """最新一天未平倉未揭露（空白或全 0 佔位）時，用「昨日水位 + 今日成交多空淨額」暫估。
+
+    成交多空淨額 = 多方成交口 − 空方成交口 = 當日淨部位變化，14:00 起期交所就有；
+    未平倉欄要到約 14:40–15:10 才上架。暫估列標 oiEst=True，day_chips_ready 見此旗標
+    不當定案，官網未平倉一出現就被真值覆蓋（2026-12-04 老公指令）。
+    """
+    if len(rows) < 2:
+        return
+    d0, s0 = rows[0]
+    keys = ("foreign", "trust", "dealer")
+    vals = [s0.get(k) for k in keys]
+    undisclosed = any(v is None for v in vals) or all(float(v) == 0.0 for v in vals)
+    if not undisclosed:
+        return
+    trade = s0.get("trade") or {}
+    prev = rows[1][1]
+    if any(trade.get(k) is None for k in keys) or any(prev.get(k) is None for k in keys):
+        return
+    est = dict(s0)
+    for k in keys:
+        est[k] = round(float(prev[k]) + float(trade[k]), 2)
+    est["retail"] = retail_from_inst(est["foreign"], est["trust"], est["dealer"])
+    est["oiEst"] = True
+    rows[0] = (d0, est)
 
 
 def fetch_taifex_pc_map(n: int = TAIFEX_WIN):
@@ -1962,6 +2009,7 @@ def main():
                     "dealer": slot.get("dealer"),
                     "retail": slot.get("retail"),
                     "instProds": slot.get("instProds") or [],
+                    "oiEst": True if slot.get("oiEst") else None,
                     "top5": lg.get("top5", w.get("top5")),
                     "top10": lg.get("top10", w.get("top10")),
                     "top5Spec": lg.get("top5Spec", w.get("top5Spec")),

@@ -1,0 +1,56 @@
+name: oi-publish-watch
+# 量測期交所三大法人「未平倉」每天幾點上架：台北 14:00 起每 60 秒打一次，打到即收工；
+# 連 3 個交易日後取最慢那天寫入 data/oi_publish_probe.json，when.py 以此當抓取窗起點。
+# 量完（或休市日）腳本開頭就直接結束，幾乎不耗時。
+on:
+  schedule:
+    - cron: "0 6 * * 1-5"   # 台北 14:00（GitHub 可能延遲數分鐘，腳本自行以台北時間判斷）
+  workflow_dispatch:
+concurrency:
+  group: oi-publish-watch
+  cancel-in-progress: false
+permissions:
+  contents: write
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Poll TAIFEX every 60s until today's OI is published
+        env:
+          WEBSHARE_PROXIES: ${{ secrets.WEBSHARE_PROXIES }}
+        run: python scripts/oi_publish_watch.py
+      - name: Commit probe records
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/oi-probe data/oi_publish_probe.json 2>/dev/null || git add data/oi-probe
+          if git diff --cached --quiet; then
+            echo "no change"
+            exit 0
+          fi
+          git commit -m "OI 上架時間量測 $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          branch="${GITHUB_REF_NAME:-master}"
+          for i in 1 2 3 4 5 6; do
+            if git push origin "HEAD:refs/heads/${branch}"; then
+              echo "push ok (attempt ${i})"
+              exit 0
+            fi
+            git fetch origin "${branch}"
+            if ! git rebase "origin/${branch}"; then
+              git checkout --theirs -- data || true
+              git add data
+              if ! GIT_EDITOR=true git rebase --continue; then
+                git rebase --abort || true
+                exit 1
+              fi
+            fi
+            sleep $((i * 2))
+          done
+          echo "push failed after retries" >&2
+          exit 1
