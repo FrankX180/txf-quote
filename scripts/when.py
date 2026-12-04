@@ -100,7 +100,7 @@ def want_daily_k(dt=None):
 
 
 def _probe_window_start_hm(default=1435):
-    """上架時間探針（scripts/probe_oi_publish.py）量測結果；沒量到就回預設。
+    """上架時間量測（線上 workflow oi-publish-watch → scripts/oi_publish_watch.py）結果；沒量到就回預設。
 
     檔案：data/oi_publish_probe.json 的 window_start_hm（三天取最慢）。
     """
@@ -225,6 +225,9 @@ def day_chips_ready(dt=None):
     if _ymd8(hist0.get("date")) != today:
         return False
     if hist0.get("foreign") is None or hist0.get("trust") is None:
+        return False
+    # 用成交多空淨額暫估的列（oiEst）不是定案：官網未平倉一出現就要重抓覆蓋
+    if hist0.get("oiEst"):
         return False
     # 防全 0 假資料
     if (
