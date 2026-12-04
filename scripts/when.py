@@ -99,6 +99,19 @@ def want_daily_k(dt=None):
     return False
 
 
+def _probe_window_start_hm(default=1435):
+    """上架時間探針（scripts/probe_oi_publish.py）量測結果；沒量到就回預設。
+
+    檔案：data/oi_publish_probe.json 的 window_start_hm（三天取最慢）。
+    """
+    p = Path(__file__).resolve().parents[1] / "data" / "oi_publish_probe.json"
+    try:
+        v = int(json.loads(p.read_text(encoding="utf-8")).get("window_start_hm") or 0)
+    except Exception:
+        return default
+    return v if 1200 <= v <= 1700 else default
+
+
 def want_uncovered(dt=None):
     """日盤法人 14:30–15:30；夜盤成交 平日/週六 06:20–10:00。
 
@@ -122,7 +135,7 @@ def want_uncovered(dt=None):
             return False
         return not night_chips_ready(d)
     # 14:35 起到 17:00（官網實際公布時間在 14:40–15:10 之間跳動；2 分鐘 cron 會被 GitHub 合併成 5 分鐘）
-    in_day = 1435 <= h <= 1700
+    in_day = _probe_window_start_hm() <= h <= 1700
     in_night = 620 <= h <= 1000
     if in_day:
         return not day_chips_ready(d)
