@@ -1,5 +1,5 @@
 {
- "fetchedAt": "2026-12-04 14:44:36",
+ "fetchedAt": "2026-12-04 14:59:06",
  "source": "TAIFEX MIS ws",
  "day": {
   "sym": "TXFL6-F",
@@ -29,7 +29,7 @@
    "CAskPrice4": "40692.00",
    "CBidPrice5": "40673.00"
   },
-  "ts": 1796366676040
+  "ts": 1796367546670
  },
  "night": {
   "sym": "TXFL6-M",
