@@ -2009,7 +2009,9 @@ def main():
                     "dealer": slot.get("dealer"),
                     "retail": slot.get("retail"),
                     "instProds": slot.get("instProds") or [],
-                    "oiEst": True if slot.get("oiEst") else None,
+                    # 必須寫明確 True/False：merge_history_with_repo 只覆寫非 None，
+                    # 寫 None 會讓舊的 oiEst=True 在真值抓到後殘留（審查 #1）
+                    "oiEst": bool(slot.get("oiEst")),
                     "top5": lg.get("top5", w.get("top5")),
                     "top10": lg.get("top10", w.get("top10")),
                     "top5Spec": lg.get("top5Spec", w.get("top5Spec")),

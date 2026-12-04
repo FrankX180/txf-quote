@@ -29,7 +29,10 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/oi-probe data/oi_publish_probe.json 2>/dev/null || git add data/oi-probe
+          # 休市日／量測已完成時目錄或檔案可能不存在：逐一判斷，避免 pathspec 錯誤讓工作變紅燈
+          for p in data/oi-probe data/oi_publish_probe.json; do
+            if [ -e "$p" ]; then git add "$p"; fi
+          done
           if git diff --cached --quiet; then
             echo "no change"
             exit 0
