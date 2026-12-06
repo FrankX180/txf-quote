@@ -38,8 +38,10 @@ def classify(ts: int):
     dt = datetime.fromtimestamp(int(ts), TZ)
     hm = dt.hour * 100 + dt.minute
     # date 一律 YYYYMMDD，與報價 CDate／前端一致
-    if hm >= 1500 or hm < 500:
-        d0 = dt.date() - timedelta(days=1) if hm < 500 else dt.date()
+    # 2026-12-06（Rumi SHOULD-FIX #8）：夜盤邊界由 <500 對齊 fix_future_ts 的 <510，
+    # 避免 05:00–05:09 的收盤 bar 過了 fix_future_ts 卻被 classify 回 None 靜默丟掉。
+    if hm >= 1500 or hm < 510:
+        d0 = dt.date() - timedelta(days=1) if hm < 510 else dt.date()
         sdate = d0.strftime("%Y%m%d")
         return "night", sdate, dt
     if 845 <= hm <= 1345:

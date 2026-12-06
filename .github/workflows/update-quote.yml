@@ -161,7 +161,7 @@ jobs:
       # 少了 ref 就會用 run 觸發當下的 commit build，線上永遠落後一輪（今晨夜盤停在 05:07）。
       - uses: actions/checkout@v7
         with:
-          ref: master
+          ref: ${{ github.ref_name }}
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
