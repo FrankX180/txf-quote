@@ -315,6 +315,11 @@ def fetch_taifex_inst_page_hist(days: int = 3) -> dict:
     out = {}
     end = datetime.now(TZ).date()
     got = 0
+    try:
+        from holiday_guard import load_holidays
+        _hol = load_holidays()
+    except Exception:
+        _hol = set()
     for i in range(0, 10):
         if got >= days:
             break
@@ -322,6 +327,8 @@ def fetch_taifex_inst_page_hist(days: int = 3) -> dict:
         if d.weekday() >= 5:
             continue
         d8 = d.strftime("%Y%m%d")
+        if d8 in _hol:  # 2026-12-06（Rumi SHOULD-FIX #11）：國定假日也跳，避免對休市日發請求
+            continue
         try:
             one = fetch_taifex_inst_page(d8)
         except Exception:
@@ -1674,8 +1681,10 @@ def fetch_latest_night(day_hist_date: str, base_row: dict | None = None):
         _ns = datetime.combine(d, datetime.min.time(), TZ) + timedelta(hours=15)
         _live_night = _ns <= now < _ns + timedelta(hours=14)
         nclose = close if (_live_night and close is not None) else night_close_from_kline(d8)
+        close_from_snap = False
         if nclose is None:
             nclose = night_close_from_snap_any(d8)
+            close_from_snap = nclose is not None
         if nclose is None:
             # Rumi N3：holidays.json 漏列平日休市日時，d 會被當成夜盤起跑日但 K 線查不到收盤，
             # 前端 nightOk 失敗→整列靜默消失。至少留一行 log 可追。
@@ -1689,7 +1698,7 @@ def fetch_latest_night(day_hist_date: str, base_row: dict | None = None):
             "dealerDelta": trade["dealer"],
             "retailDelta": trade["retail"],
             "close": nclose,
-            "unitNote": "夜盤列＝日盤淨未平倉＋當夜三大法人成交淨口（大台等值估水位）",
+            "unitNote": "夜盤列＝日盤淨未平倉＋當夜三大法人成交淨口（大台等值估水位）" + ("；收盤價＝快照近似 snapshot-approx" if close_from_snap else ""),
         }
         if base_row:
             # 水位底：沿用傳入的日盤列（與改動前行為一致，本次不動水位模式）
@@ -1795,9 +1804,11 @@ def fetch_next_night(day_hist_date: str, base_row: dict | None = None):
             continue
         _ns = datetime.combine(d, datetime.min.time(), TZ) + timedelta(hours=15)
         live = _ns <= now < _ns + timedelta(hours=14)
+        close_from_snap = False
         nclose = close if (live and close is not None) else night_close_from_kline(d8)
         if nclose is None:
             nclose = night_close_from_snap_any(d8)
+            close_from_snap = nclose is not None
         row = {
             "date": d8,
             "tradeDate": td,
@@ -1807,7 +1818,7 @@ def fetch_next_night(day_hist_date: str, base_row: dict | None = None):
             "dealerDelta": nets["dealer"],
             "retailDelta": nets["retail"],
             "close": nclose,
-            "unitNote": ("夜盤進行中（未完成）" if live else "上一營業日夜盤段（已收盤）"),
+            "unitNote": ("夜盤進行中（未完成）" if live else "上一營業日夜盤段（已收盤）") + ("；收盤價＝快照近似 snapshot-approx" if close_from_snap else ""),
         }
         if base_row:
             row["foreign"] = round(float(base_row.get("foreign") or 0) + nets["foreign"], 2)
