@@ -402,15 +402,16 @@ const HEAL_GITHUB_REPO = "txf-quote";
 const HEAL_WORKFLOW = "update-quote.yml";
 const HEAL_MIN_INTERVAL_MS = 8 * 60 * 1000;
 const HEAL_STALE_MS = 6 * 60 * 1000;
-const HEAL_GH_SNAPSHOT = "https://frankx180.github.io/txf-quote/data/snapshot.json";
-const HEAL_GH_KLINE = "https://frankx180.github.io/txf-quote/data/kline-minute.json";
-const HEAL_GH_UNCOVERED = "https://frankx180.github.io/txf-quote/data/uncovered.json";
+// 2026-12-06（Rumi SHOULD-FIX #9）：改讀正式站 txf.blok.trading，避免舊入口 frankx180.github.io（301→正式站）停用後 fail-closed。
+const HEAL_GH_SNAPSHOT = "https://txf.blok.trading/data/snapshot.json";
+const HEAL_GH_KLINE = "https://txf.blok.trading/data/kline-minute.json";
+const HEAL_GH_UNCOVERED = "https://txf.blok.trading/data/uncovered.json";
 const HEAL_CHIPS_INTERVAL_MS = 2 * 60 * 1000; // 盤後籌碼定案視窗（14:30–15:30）每 2 分鐘刷一次直到齊備
 // 富台（SGX TWN）1 分 K：GitHub 的 */5 cron 實測被節流成 3~5 小時一次，
 // 前端只能拿到檔案裡已有的 bar，缺口補不回來 → 由 Worker cron 偵測並 dispatch（2026-10-23）
 const HEAL_TWN_WORKFLOW = "twn-hist.yml";
-const HEAL_GH_TWNHIST = "https://frankx180.github.io/txf-quote/data/twn-hist.json";
-const HEAL_GH_TWNMETA = "https://frankx180.github.io/txf-quote/data/twn-hist-meta.json";
+const HEAL_GH_TWNHIST = "https://txf.blok.trading/data/twn-hist.json";
+const HEAL_GH_TWNMETA = "https://txf.blok.trading/data/twn-hist-meta.json";
 // 來源（TradingView 1 分 K）延遲約 10 分，門檻必須高於它才不會在健康狀態下自我觸發。
 // 2026-10-27 實測：GitHub 的 */5 cron 被節流成 ~41 分鐘一次，原本 45 分門檻＝永遠落後 40 分以上
 // （01:24 時資料還停在 01:00，玩股網已 4,046.75、我們 4,032.75）。
@@ -1962,7 +1963,7 @@ async function mergeSaveTmf(env, rows, meta) {
 }
 
 async function importGithubTmf(env) {
-  const r = await fetch("https://frankx180.github.io/txf-quote/data/tmf_retail.json", {
+  const r = await fetch("https://txf.blok.trading/data/tmf_retail.json", {
     headers: { "User-Agent": "txf-quote-worker/1.0", Accept: "application/json" },
     signal: fetchSignal(UPSTREAM_TIMEOUT_MS),
   });
