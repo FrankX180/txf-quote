@@ -804,7 +804,7 @@
         </div>
       </div>
     </div>
-    <div class="split-handle" id="splitHandle" role="separator" aria-orientation="vertical" aria-label="拖曳調整左右欄寬（每 5%）"><span class="split-grip"></span></div>
+    <div class="split-handle" id="splitHandle" role="separator" aria-orientation="vertical" aria-label="拖曳調整左右欄寬（每 3%）"><span class="split-grip"></span></div>
     <div class="foot">
       <div class="ver foot-left" id="traffic" title="點一下切換：在線 → 本月 → 累計">在線—，今天—/峰值—</div>
       <div class="ver foot-right" id="verFoot">—</div>
@@ -8345,7 +8345,7 @@
     markChips();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.42";
+        const VER = "4.43";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
@@ -8393,20 +8393,23 @@
       lastOiGate = gate;
     }, 60000);
 
-    // 左右欄分隔線（2026-12-10 老公要求）：拖曳或點一下，每 5% 一段；設定存 localStorage，預設 50/50
+    // 左右欄分隔線（2026-12-10 老公要求）：拖曳或點一下，每 3% 一段；設定存 localStorage，預設 50/50
     (function splitter() {
       const KEY = "txfSplitPct";
-      const MIN = 30, MAX = 70, STEP = 5, DEF = 50;
+      // 3% 一段，以 50/50 為中心：50、47、44…／53、56…（MIN/MAX 對齊 50±3k）
+      const MIN = 32, MAX = 68, STEP = 3, DEF = 50;
+      const KMAX = Math.floor((MAX - MIN) / STEP);
       const root = document.documentElement;
       const wrap = document.querySelector(".wrap");
       const oiCard = document.querySelector(".oi-card");
       const handle = document.getElementById("splitHandle");
       if (!wrap || !oiCard || !handle) return;
-      const clampStep = v => Math.max(MIN, Math.min(MAX, Math.round(v / STEP) * STEP));
+      const clampStep = v => MIN + Math.max(0, Math.min(KMAX, Math.round((v - MIN) / STEP))) * STEP;
       let cur = DEF;
       try {
         const sv = Number(localStorage.getItem(KEY));
-        if (Number.isFinite(sv) && sv >= MIN && sv <= MAX) cur = clampStep(sv);
+        // 舊版是 5% 格（可能是 70），一律夾進新範圍而不是丟掉使用者設定
+        if (Number.isFinite(sv) && sv > 0) cur = clampStep(sv);
       } catch (e) {}
       function measure() {
         if (window.innerWidth < 760) {
@@ -8423,12 +8426,28 @@
         cur = clampStep(v);
         root.style.setProperty("--split", String(cur));
         handle.setAttribute("aria-valuenow", String(cur));
-        handle.title = "左 " + cur + "%／右 " + (100 - cur) + "%（拖曳每 5% 一段，點一下 +5%，點兩下回 50/50）";
+        handle.title = "左 " + cur + "%／右 " + (100 - cur) + "%（拖曳每 3% 一段，點一下 +3%，點兩下回 50/50）";
         if (save) { try { localStorage.setItem(KEY, String(cur)); } catch (e) {} }
-        requestAnimationFrame(measure);
+        scheduleRelayout();
+      }
+      // 拖分隔線只改欄寬，不會觸發 window resize；canvas 位圖沒重算 → 圖上文字被拉扁。
+      // 比例一變就補跑一次跟 resize 相同的重繪（rAF 節流，拖動時即時跟上）。
+      let redrawPending = false;
+      function relayout() {
+        measure();
+        try { if (miniChart && miniChart.resize) miniChart.resize(); } catch (e) {}
+        try { miniFit36(); } catch (e) {}
+        try { if (kchart && kchart.resize) kchart.resize(); } catch (e) {}
+        try { draw(); } catch (e) {}
+        try { syncOiHeight(); } catch (e) {}
+      }
+      function scheduleRelayout() {
+        if (redrawPending) return;
+        redrawPending = true;
+        requestAnimationFrame(() => { redrawPending = false; relayout(); });
       }
       apply(cur, false);
-      window.addEventListener("resize", () => requestAnimationFrame(measure));
+      window.addEventListener("resize", () => requestAnimationFrame(() => { measure(); syncOiHeight(); }));
 
       let dragging = false, moved = false, startX = 0, justDragged = false;
       handle.addEventListener("pointerdown", e => {
@@ -8464,7 +8483,7 @@
       handle.addEventListener("click", e => {
         if (justDragged) { justDragged = false; return; }
         if (e.detail >= 2) apply(DEF, true);
-        else apply(cur >= MAX ? MIN : cur + STEP, true);
+        else apply(cur + STEP > MIN + KMAX * STEP ? MIN : cur + STEP, true);
       });
       handle.addEventListener("dblclick", () => apply(DEF, true));
       handle.tabIndex = 0;
