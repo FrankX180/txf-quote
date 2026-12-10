@@ -56,23 +56,42 @@ def verify(markers):
     return out
 
 
+def head_sha():
+    r = subprocess.run(["git", "rev-parse", "--short=12", "HEAD"], capture_output=True, text=True)
+    return (r.stdout or "").strip()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--timeout", type=int, default=900)
     ap.add_argument("--marker", action="append", default=[])
+    ap.add_argument("--sha", default=None, help="要等的 commit（預設取本機 HEAD）")
     args = ap.parse_args()
+
+    target = args.sha or head_sha()
+    if not target:
+        log("cannot resolve HEAD sha")
+        return 1
+    log("target sha=%s" % target)
 
     t0 = time.time()
     run = latest_run()
     if not run:
         log("no run found")
         return 1
-    log("watch run %s (%s) status=%s" % (run["databaseId"], run["displayTitle"][:60], run["status"]))
-    while run["status"] != "completed" and time.time() - t0 < args.timeout:
+    # 舊 run 還掛在最上面（新 push 的 workflow 還沒排進來）時，不能拿它交差
+    while time.time() - t0 < args.timeout:
+        run = latest_run()
+        if run and str(run.get("headSha", "")).startswith(target[:12]) and run.get("status") == "completed":
+            break
+        if run:
+            log("waiting: latest=%s status=%s sha=%s" % (run["databaseId"], run.get("status"), str(run.get("headSha", ""))[:9]))
         time.sleep(15)
-        run = latest_run() or run
-        log("status=%s" % run["status"])
-    log("conclusion=%s sha=%s" % (run.get("conclusion"), run.get("headSha", "")[:9]))
+    else:
+        log("timeout waiting for run of sha %s" % target)
+        return 4
+    log("watch run %s (%s) status=%s" % (run["databaseId"], run["displayTitle"][:60], run["status"]))
+    log("conclusion=%s sha=%s" % (run.get("conclusion"), str(run.get("headSha", ""))[:9]))
     if run.get("conclusion") != "success":
         return 2
 
