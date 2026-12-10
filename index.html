@@ -5583,8 +5583,10 @@
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
         const tw2 = ctx.measureText(txt2).width;
+        // 右端保留 24px 給「今」那根垂直柱，否則標籤尾巴被它蓋掉（2026-12-10）
         let tx2 = lx2 + 6;
-        if (tx2 + tw2 > padL + cw) tx2 = lx2 - 6 - tw2;
+        if (tx2 + tw2 > padL + cw - 24) tx2 = padL + cw - 24 - tw2;
+        if (tx2 < padL) tx2 = padL;
         const ty2 = Math.max(padT + 7, Math.min(padT + chP - 7, ly2 + 9));
         ctx.fillStyle = "#c2410c";
         ctx.fillText(txt2, tx2, ty2);
@@ -8345,7 +8347,7 @@
     markChips();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.43";
+        const VER = "4.44";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
