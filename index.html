@@ -828,6 +828,9 @@
     let daySpan = 0;
     let chartMode = "line";
     let kInt = "1";
+    // 2026-12-10：走勢模式可把折線就地換成 1 分 K（附圖不變）
+    let lineCandle = false;
+    try { lineCandle = localStorage.getItem("txfLineCandle") === "1"; } catch (e) {}
     (function applyUrlBoot() {
       try {
         const q = new URLSearchParams(location.search);
@@ -5447,7 +5450,43 @@
         ctx.lineTo(seg[seg.length - 1].x, yFlat);
         ctx.closePath();
       }
+      // 2026-12-10 老公要求：走勢模式可把折線「就地」換成 1 分 K，成交量／內外盤附圖維持現況。
+      const drawLineChart = !(lineCandle && !twnSim);
+      if (lineCandle && !twnSim) {
+        const dx = pts.length > 1 ? Math.abs(xAtI(1, pts[1].time) - xAtI(0, pts[0].time)) : 0;
+        const bw = Math.max(2, Math.min(9, Math.round((dx || 6) * 0.7)));
+        ctx.save();
+        ctx.lineWidth = 1;
+        for (let i = 0; i < pts.length; i++) {
+          const p = pts[i];
+          if (p.twn) continue;
+          const x = Math.round(xAtI(i, p.time)) + 0.5;
+          // 軸外（未來棒／超出繪圖區）不畫：否則最後一點會被拉成一根誇張的長柱
+          if (x < padL || x > padL + cw) continue;
+          const o = p.open != null ? p.open : p.px;
+          const c = p.px;
+          const hi = p.high != null ? Math.max(p.high, o, c) : Math.max(o, c);
+          const lo = p.low != null ? Math.min(p.low, o, c) : Math.min(o, c);
+          const col = c >= o ? "#d32f2f" : "#1b8a3e";
+          ctx.strokeStyle = col;
+          ctx.fillStyle = col;
+          const yh = yAt(hi), yl = yAt(lo);
+          if (Math.abs(yl - yh) >= 1) {
+            ctx.beginPath();
+            ctx.moveTo(x - 0.5, yh);
+            ctx.lineTo(x - 0.5, yl);
+            ctx.stroke();
+          }
+          const y1 = yAt(o), y2 = yAt(c);
+          const top = Math.min(y1, y2);
+          const hgt = Math.max(1, Math.abs(y2 - y1));
+          ctx.fillRect(x - bw / 2, top, bw, hgt);
+        }
+        ctx.restore();
+      }
+
       runs.forEach((seg) => {
+        if (!drawLineChart) return;
         if (twnSim || !gUp || !gDn) return; // 平盤基準未到＝不上色也不填色，避免灰線配整片綠被誤讀成跌勢
         ctx.save();
         ctx.beginPath();
@@ -5471,6 +5510,7 @@
       ctx.lineJoin = "round";
       ctx.lineCap = "round";
       runs.forEach((seg) => {
+        if (!drawLineChart) return;
         if (twnSim) {
           ctx.beginPath();
           seg.forEach((p, i) => { if (i) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y); });
@@ -5694,6 +5734,8 @@
       const qx = q();
       const soBar = sessOHLC();
       // 右側當日 K 棒：只用 sessOHLC，禁 snap 奇摩混盤開高低
+      // 2026-12-10：切到 1 分 K 時不畫這根「當日匯總棒」，避免跟 1 分 K 混在一起看不清
+      const drawDayBar = !lineCandle;
       const o = soBar ? soBar.o : null;
       const barH = soBar ? soBar.h : null;
       const barL = soBar ? soBar.l : null;
@@ -5705,14 +5747,16 @@
         const yTop = yAt(Math.max(o, cl));
         const yBot = yAt(Math.min(o, cl));
         const col = cl >= o ? "#d32f2f" : "#1b8a3e";
-        ctx.strokeStyle = col;
-        ctx.fillStyle = col;
-        ctx.lineWidth = 2;
-        ctx.lineCap = "butt";
-        ctx.beginPath();
-        ctx.moveTo(mid, yH);
-        ctx.lineTo(mid, yL);
-        ctx.stroke();
+        if (drawDayBar) {
+          ctx.strokeStyle = col;
+          ctx.fillStyle = col;
+          ctx.lineWidth = 2;
+          ctx.lineCap = "butt";
+          ctx.beginPath();
+          ctx.moveTo(mid, yH);
+          ctx.lineTo(mid, yL);
+          ctx.stroke();
+        }
       // 均價線的顏色說明
         if (!multi && !twnSim && pts.length >= 8) {
           const legend = [];
@@ -5736,12 +5780,14 @@
           }
           ctx.restore();
         }
-        const bh = Math.max(2, yBot - yTop);
-        ctx.fillRect(mid - 6.5, yTop, 13, bh);
-        ctx.font = "10px sans-serif";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "bottom";
-        ctx.fillText("今", mid, Math.max(padT + 9, yH - 4));
+        if (drawDayBar) {
+          const bh = Math.max(2, yBot - yTop);
+          ctx.fillRect(mid - 6.5, yTop, 13, bh);
+          ctx.font = "10px sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "bottom";
+          ctx.fillText("今", mid, Math.max(padT + 9, yH - 4));
+        }
       }
 
       imbHit = null;
@@ -7758,6 +7804,8 @@
       const kOn = chartMode === "k";
       const btnK = $("btnKMode");
       if (btnK) btnK.classList.toggle("on", kOn);
+      const k1b = $("btnK1");
+      if (k1b) k1b.classList.toggle("on", !kOn && !!lineCandle);
       const lg = $("lineGroup");
       const kg = $("kGroup");
       if (lg) lg.hidden = kOn;
@@ -7842,13 +7890,14 @@
       };
     }
 
-    // 2026-12-10 老公要求：走勢模式（當日／多日）直接一鍵切 1 分 K，看真實高低點
+    // 2026-12-10 老公要求：走勢模式（當日／多日）一鍵把折線換成 1 分 K，下面的內外盤／成交量維持現況
     const btnK1 = $("btnK1");
     if (btnK1) {
       btnK1.onclick = () => {
         oiChartActive = false;
-        chartMode = "k";
-        kInt = "1";
+        chartMode = "line";
+        lineCandle = !lineCandle;
+        try { localStorage.setItem("txfLineCandle", lineCandle ? "1" : "0"); } catch (e) {}
         markChips();
         draw(true);
       };
@@ -8382,7 +8431,7 @@
     markChips();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.48";
+        const VER = "4.49";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
