@@ -5453,16 +5453,16 @@
       // 2026-12-10 老公要求：走勢模式可把折線「就地」換成 1 分 K，成交量／內外盤附圖維持現況。
       const drawLineChart = !(lineCandle && !twnSim);
       if (lineCandle && !twnSim) {
-        const dx = pts.length > 1 ? Math.abs(xAtI(1, pts[1].time) - xAtI(0, pts[0].time)) : 0;
-        const bw = Math.max(2, Math.min(9, Math.round((dx || 6) * 0.7)));
+        // 密度高：K 棒固定 3px、上下影線 1px（老公 2026-12-10 指定）
+        const bw = 3;
         ctx.save();
         ctx.lineWidth = 1;
         for (let i = 0; i < pts.length; i++) {
           const p = pts[i];
           if (p.twn) continue;
-          const x = Math.round(xAtI(i, p.time)) + 0.5;
-          // 軸外（未來棒／超出繪圖區）不畫：否則最後一點會被拉成一根誇張的長柱
-          if (x < padL || x > padL + cw) continue;
+          const xc = Math.round(xAtI(i, p.time));
+          // 軸外（未來棒／超出繪圖區）不畫
+          if (xc < padL || xc > padL + cw) continue;
           const o = p.open != null ? p.open : p.px;
           const c = p.px;
           const hi = p.high != null ? Math.max(p.high, o, c) : Math.max(o, c);
@@ -5473,14 +5473,14 @@
           const yh = yAt(hi), yl = yAt(lo);
           if (Math.abs(yl - yh) >= 1) {
             ctx.beginPath();
-            ctx.moveTo(x - 0.5, yh);
-            ctx.lineTo(x - 0.5, yl);
+            ctx.moveTo(xc + 0.5, yh);
+            ctx.lineTo(xc + 0.5, yl);
             ctx.stroke();
           }
           const y1 = yAt(o), y2 = yAt(c);
           const top = Math.min(y1, y2);
           const hgt = Math.max(1, Math.abs(y2 - y1));
-          ctx.fillRect(x - bw / 2, top, bw, hgt);
+          ctx.fillRect(xc - 1, top, bw, hgt);
         }
         ctx.restore();
       }
@@ -5734,8 +5734,8 @@
       const qx = q();
       const soBar = sessOHLC();
       // 右側當日 K 棒：只用 sessOHLC，禁 snap 奇摩混盤開高低
-      // 2026-12-10：切到 1 分 K 時不畫這根「當日匯總棒」，避免跟 1 分 K 混在一起看不清
-      const drawDayBar = !lineCandle;
+      // 1 分 K 模式也要畫（老公 2026-12-10 指定：跟一般折線圖一樣要有）
+      const drawDayBar = true;
       const o = soBar ? soBar.o : null;
       const barH = soBar ? soBar.h : null;
       const barL = soBar ? soBar.l : null;
@@ -8431,7 +8431,7 @@
     markChips();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.49";
+        const VER = "4.50";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
