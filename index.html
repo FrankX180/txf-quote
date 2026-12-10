@@ -569,10 +569,11 @@
         display: grid;
         grid-template-columns: minmax(0, 55fr) minmax(0, 45fr);
         column-gap: 12px;
-        row-gap: 0;
+        row-gap: 10px;
         align-items: start;
       }
-      .wrap > .card { grid-column: 1; }
+      /* 卡片間距改由 row-gap 控制，右欄才能跟左欄底邊對齊（不然 .card 的 margin 會讓右欄多 10px） */
+      .wrap > .card { grid-column: 1; margin-bottom: 0; }
       /* 報價卡只佔左欄（迷你K 與走勢圖同寬）；右欄跨兩列，整欄都是法人表格 */
       .wrap > .card:first-child { grid-column: 1; }
       .wrap > .card:has(.side-oi),
@@ -591,6 +592,7 @@
       .wrap > .oi-card > .side-oi { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
       .wrap > .quote-card { grid-column: 1; }
       .wrap > .foot { grid-column: 1 / -1; }
+
     }
     /* 760–1099（折疊機／平板）：左右兩欄各變窄，法人表與卡片內距同步壓縮，避免右欄橫向溢出 */
     @media (min-width: 760px) and (max-width: 1099px) {
@@ -602,6 +604,19 @@
       .oi-snum, .oi-inline-num { font-size: 12px; }
       .oi-sbar-wrap { min-width: 40px; }
       .oi-table-wrap.has-pick { padding-right: 34px; }
+    }
+    /* 760–820（剛過門檻的最窄分欄）：法人表再收一級字，右欄不留橫向捲軸；845 起回到 13px */
+    @media (min-width: 760px) and (max-width: 830px) {
+      .oi { font-size: 11.5px; }
+      .oi td, .oi th { padding: 2px 1px; }
+      .oi td.oi-close-px, .oi td.oi-close-d { font-size: 11px; }
+      .oi-snum, .oi-inline-num { font-size: 11px; }
+      .oi-sbar-wrap { min-width: 30px; }
+      .oi-table-wrap.has-pick { padding-right: 26px; }
+      .ob { font-size: 14px; }
+      .ob .pxb, .ob .pxa { font-size: 13px; }
+      .ob col.c-qty { width: 48px; }
+      .ob col.c-px { width: 54px; }
     }
   </style>
 </head>
