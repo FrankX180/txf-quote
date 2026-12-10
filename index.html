@@ -371,6 +371,8 @@
     #kIndRow .chip { font-size: 12px; padding: 3px 8px; white-space: nowrap; }
     #kIndRow .chip.on { background: #374151; color: #fff; }
     #kIndRow .chip.dim { opacity: .45; }
+    /* 2026-12-10：走勢模式給一顆「1分K」直達鍵，右邊框用深色區別「模式切換」不是「天數選擇」 */
+    .chip.k1jump { margin-left: 2px; border-right: 3px solid #b91c1c; }
     #kMonthNote { left: auto !important; right: 76px; top: 6px !important; }
     .range-ma-pop.kind-pop { top: 6px; bottom: auto; left: 6px; min-width: 176px; }
     #khost { width: 100%; height: 320px; display: none; position: relative; }
@@ -711,6 +713,7 @@
                 <button class="chip" data-line="3" type="button">３日</button>
                 <button class="chip" data-line="4" type="button">４日</button>
                 <button class="chip" data-line="5" type="button">５日</button>
+                <button class="chip k1jump" id="btnK1" type="button" title="直接切 1 分 K（看真實高低點，不用在走勢圖上目測收盤）">1分K</button>
               </span>
               <span class="chip-group" id="kGroup" hidden>
                 <button class="chip" data-k="1" type="button">１分</button>
@@ -7839,6 +7842,18 @@
       };
     }
 
+    // 2026-12-10 老公要求：走勢模式（當日／多日）直接一鍵切 1 分 K，看真實高低點
+    const btnK1 = $("btnK1");
+    if (btnK1) {
+      btnK1.onclick = () => {
+        oiChartActive = false;
+        chartMode = "k";
+        kInt = "1";
+        markChips();
+        draw(true);
+      };
+    }
+
     document.querySelectorAll(".chip[data-k]").forEach((btn) => {
       btn.onclick = () => {
         oiChartActive = false;
@@ -8367,7 +8382,7 @@
     markChips();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.47";
+        const VER = "4.48";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
