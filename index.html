@@ -5453,34 +5453,26 @@
       // 2026-12-10 老公要求：走勢模式可把折線「就地」換成 1 分 K，成交量／內外盤附圖維持現況。
       const drawLineChart = !(lineCandle && !twnSim);
       if (lineCandle && !twnSim) {
-        // 密度高：K 棒固定 3px、上下影線 1px（老公 2026-12-10 指定）
-        const bw = 3;
+        // 老公 2026-12-10：密度太高，K 棒只畫 1px 寬的直線（最高到最低）
         ctx.save();
         ctx.lineWidth = 1;
         for (let i = 0; i < pts.length; i++) {
           const p = pts[i];
           if (p.twn) continue;
-          const xc = Math.round(xAtI(i, p.time));
+          const xc = Math.round(xAtI(i, p.time)) + 0.5;
           // 軸外（未來棒／超出繪圖區）不畫
           if (xc < padL || xc > padL + cw) continue;
           const o = p.open != null ? p.open : p.px;
           const c = p.px;
           const hi = p.high != null ? Math.max(p.high, o, c) : Math.max(o, c);
           const lo = p.low != null ? Math.min(p.low, o, c) : Math.min(o, c);
-          const col = c >= o ? "#d32f2f" : "#1b8a3e";
-          ctx.strokeStyle = col;
-          ctx.fillStyle = col;
           const yh = yAt(hi), yl = yAt(lo);
-          if (Math.abs(yl - yh) >= 1) {
-            ctx.beginPath();
-            ctx.moveTo(xc + 0.5, yh);
-            ctx.lineTo(xc + 0.5, yl);
-            ctx.stroke();
-          }
-          const y1 = yAt(o), y2 = yAt(c);
-          const top = Math.min(y1, y2);
-          const hgt = Math.max(1, Math.abs(y2 - y1));
-          ctx.fillRect(xc - 1, top, bw, hgt);
+          if (Math.abs(yl - yh) < 0.5) continue;
+          ctx.strokeStyle = c >= o ? "#d32f2f" : "#1b8a3e";
+          ctx.beginPath();
+          ctx.moveTo(xc, yh);
+          ctx.lineTo(xc, yl);
+          ctx.stroke();
         }
         ctx.restore();
       }
@@ -8431,7 +8423,7 @@
     markChips();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.50";
+        const VER = "4.51";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
