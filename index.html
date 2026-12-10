@@ -559,16 +559,19 @@
       flex: 1;
       text-align: right;
     }
+    /* 分隔線只在分欄版面（≥760）出現，底下單欄時不得佔位 */
+    .split-handle { display: none; }
     /* 寬版面：法人未平倉表格移到走勢圖右側（左圖右表，2026-11-24 老公要求）
-       2026-12-10 老公要求：折疊機內螢幕（845×799）就要左右分欄，左 55% 走勢圖＋買賣五檔、右 45% 法人未平倉。
-       門檻由 1100 下修到 760，比例改 55/45，按畫面寬度自動偵測。 */
+       2026-12-10 老公要求：折疊機內螢幕（845×799）就要左右分欄，預設 50/50；
+       中間留一條可拖的分隔線（每 5% 一段、記住上次設定），門檻 760，按畫面寬度自動偵測。 */
     @media (min-width: 760px) {
       body { width: auto; max-width: 1340px; }
       .wrap {
         max-width: 1340px;
         display: grid;
-        grid-template-columns: minmax(0, 55fr) minmax(0, 45fr);
-        column-gap: 12px;
+        /* 左欄 = --split % − 半條分隔線，右欄 = 剩餘；--split 由 JS 設定（30–70，5 的倍數） */
+        grid-template-columns: minmax(0, calc(var(--split, 50) * 1% - 5px)) 10px minmax(0, 1fr);
+        column-gap: 0;
         row-gap: 10px;
         align-items: start;
       }
@@ -578,7 +581,7 @@
       .wrap > .card:first-child { grid-column: 1; }
       .wrap > .card:has(.side-oi),
       .wrap > .oi-card {
-        grid-column: 2;
+        grid-column: 3;
         grid-row: 1 / span 2;
         /* 右欄高度完全跟左欄走（height:0 + min-height:100%，不讓表格內容反推漲高任一列） */
         height: 0;
@@ -592,6 +595,50 @@
       .wrap > .oi-card > .side-oi { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
       .wrap > .quote-card { grid-column: 1; }
       .wrap > .foot { grid-column: 1 / -1; }
+      /* 可拖分隔線：拖動每 5% 一段，點一下跳 5%，點兩下回 50/50 */
+      .split-handle {
+        display: flex;
+        grid-column: 2;
+        grid-row: 1 / span 2;
+        align-self: stretch;
+        align-items: center;
+        justify-content: center;
+        position: relative;
+        cursor: col-resize;
+        touch-action: none;
+      }
+      .split-handle::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 50%;
+        width: 2px;
+        margin-left: -1px;
+        background: #d8dbe0;
+        border-radius: 2px;
+      }
+      .split-handle .split-grip {
+        position: relative;
+        width: 10px;
+        height: 46px;
+        border-radius: 6px;
+        background: #fff;
+        border: 1px solid #d8dbe0;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, .14);
+      }
+      .split-handle .split-grip::after {
+        content: "";
+        position: absolute;
+        inset: 8px 3px;
+        background: repeating-linear-gradient(#b0b6bd 0 2px, transparent 2px 6px);
+        border-radius: 1px;
+      }
+      .split-handle:hover .split-grip,
+      .split-handle.dragging .split-grip { border-color: #b91c1c; }
+      .split-handle:hover::before,
+      .split-handle.dragging::before { background: #f2b8b8; }
+      body.split-dragging { user-select: none; cursor: col-resize; }
 
     }
     /* 760–1099（折疊機／平板）：左右兩欄各變窄，法人表與卡片內距同步壓縮，避免右欄橫向溢出 */
@@ -605,19 +652,22 @@
       .oi-sbar-wrap { min-width: 40px; }
       .oi-table-wrap.has-pick { padding-right: 34px; }
     }
-    /* 760–820（剛過門檻的最窄分欄）：法人表再收一級字，右欄不留橫向捲軸；845 起回到 13px */
-    @media (min-width: 760px) and (max-width: 830px) {
-      .oi { font-size: 11.5px; }
-      .oi td, .oi th { padding: 2px 1px; }
-      .oi td.oi-close-px, .oi td.oi-close-d { font-size: 11px; }
-      .oi-snum, .oi-inline-num { font-size: 11px; }
-      .oi-sbar-wrap { min-width: 30px; }
-      .oi-table-wrap.has-pick { padding-right: 26px; }
-      .ob { font-size: 14px; }
-      .ob .pxb, .ob .pxa { font-size: 13px; }
-      .ob col.c-qty { width: 48px; }
-      .ob col.c-px { width: 54px; }
-    }
+    /* 右欄被拖窄（JS 量實際寬度給 .oi-card 加 .oi-narrow）：法人表再收一級字、不留橫向捲軸 */
+    .oi-card.oi-narrow .oi { font-size: 11.5px; }
+    .oi-card.oi-narrow .oi td,
+    .oi-card.oi-narrow .oi th { padding: 2px 1px; }
+    .oi-card.oi-narrow .oi td.oi-close-px,
+    .oi-card.oi-narrow .oi td.oi-close-d { font-size: 11px; }
+    .oi-card.oi-narrow .oi-snum,
+    .oi-card.oi-narrow .oi-inline-num { font-size: 11px; }
+    .oi-card.oi-narrow .oi-sbar-wrap { min-width: 30px; }
+    .oi-card.oi-narrow .oi-table-wrap.has-pick { padding-right: 26px; }
+    /* 左欄被拖窄（.wrap 加 .left-narrow）：五檔收一級字與欄寬 */
+    .wrap.left-narrow .ob { font-size: 14px; }
+    .wrap.left-narrow .ob .pxb,
+    .wrap.left-narrow .ob .pxa { font-size: 13px; }
+    .wrap.left-narrow .ob col.c-qty { width: 48px; }
+    .wrap.left-narrow .ob col.c-px { width: 54px; }
   </style>
 </head>
 <body>
@@ -754,6 +804,7 @@
         </div>
       </div>
     </div>
+    <div class="split-handle" id="splitHandle" role="separator" aria-orientation="vertical" aria-label="拖曳調整左右欄寬（每 5%）"><span class="split-grip"></span></div>
     <div class="foot">
       <div class="ver foot-left" id="traffic" title="點一下切換：在線 → 本月 → 累計">在線—，今天—/峰值—</div>
       <div class="ver foot-right" id="verFoot">—</div>
@@ -8294,7 +8345,7 @@
     markChips();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.41";
+        const VER = "4.42";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
@@ -8341,6 +8392,87 @@
       if (lastOiGate !== null && lastOiGate !== gate) loadUncover();
       lastOiGate = gate;
     }, 60000);
+
+    // 左右欄分隔線（2026-12-10 老公要求）：拖曳或點一下，每 5% 一段；設定存 localStorage，預設 50/50
+    (function splitter() {
+      const KEY = "txfSplitPct";
+      const MIN = 30, MAX = 70, STEP = 5, DEF = 50;
+      const root = document.documentElement;
+      const wrap = document.querySelector(".wrap");
+      const oiCard = document.querySelector(".oi-card");
+      const handle = document.getElementById("splitHandle");
+      if (!wrap || !oiCard || !handle) return;
+      const clampStep = v => Math.max(MIN, Math.min(MAX, Math.round(v / STEP) * STEP));
+      let cur = DEF;
+      try {
+        const sv = Number(localStorage.getItem(KEY));
+        if (Number.isFinite(sv) && sv >= MIN && sv <= MAX) cur = clampStep(sv);
+      } catch (e) {}
+      function measure() {
+        if (window.innerWidth < 760) {
+          oiCard.classList.remove("oi-narrow");
+          wrap.classList.remove("left-narrow");
+          return;
+        }
+        const r = oiCard.getBoundingClientRect();
+        oiCard.classList.toggle("oi-narrow", r.width > 0 && r.width < 360);
+        const l = wrap.firstElementChild.getBoundingClientRect();
+        wrap.classList.toggle("left-narrow", l.width > 0 && l.width < 360);
+      }
+      function apply(v, save) {
+        cur = clampStep(v);
+        root.style.setProperty("--split", String(cur));
+        handle.setAttribute("aria-valuenow", String(cur));
+        handle.title = "左 " + cur + "%／右 " + (100 - cur) + "%（拖曳每 5% 一段，點一下 +5%，點兩下回 50/50）";
+        if (save) { try { localStorage.setItem(KEY, String(cur)); } catch (e) {} }
+        requestAnimationFrame(measure);
+      }
+      apply(cur, false);
+      window.addEventListener("resize", () => requestAnimationFrame(measure));
+
+      let dragging = false, moved = false, startX = 0, justDragged = false;
+      handle.addEventListener("pointerdown", e => {
+        if (window.innerWidth < 760) return;
+        dragging = true; moved = false; startX = e.clientX;
+        try { handle.setPointerCapture(e.pointerId); } catch (_) {}
+        handle.classList.add("dragging");
+        document.body.classList.add("split-dragging");
+        e.preventDefault();
+      });
+      handle.addEventListener("pointermove", e => {
+        if (!dragging) return;
+        if (Math.abs(e.clientX - startX) >= 3) moved = true;
+        if (moved) {
+          const r = wrap.getBoundingClientRect();
+          apply(((e.clientX - r.left) / r.width) * 100, false);
+        }
+      });
+      handle.addEventListener("pointerup", e => {
+        if (!dragging) return;
+        dragging = false; justDragged = moved;
+        handle.classList.remove("dragging");
+        document.body.classList.remove("split-dragging");
+        try { handle.releasePointerCapture(e.pointerId); } catch (_) {}
+        apply(cur, true);
+      });
+      handle.addEventListener("pointercancel", () => {
+        dragging = false; justDragged = false;
+        handle.classList.remove("dragging");
+        document.body.classList.remove("split-dragging");
+        apply(cur, true);
+      });
+      handle.addEventListener("click", e => {
+        if (justDragged) { justDragged = false; return; }
+        if (e.detail >= 2) apply(DEF, true);
+        else apply(cur >= MAX ? MIN : cur + STEP, true);
+      });
+      handle.addEventListener("dblclick", () => apply(DEF, true));
+      handle.tabIndex = 0;
+      handle.addEventListener("keydown", e => {
+        if (e.key === "ArrowLeft") { apply(cur - STEP, true); e.preventDefault(); }
+        if (e.key === "ArrowRight") { apply(cur + STEP, true); e.preventDefault(); }
+      });
+    })();
   </script>
 </body>
 </html>
