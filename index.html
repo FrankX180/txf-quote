@@ -559,14 +559,16 @@
       flex: 1;
       text-align: right;
     }
-    /* 寬螢幕：法人未平倉表格移到走勢圖右側（左圖右表，2026-11-24 老公要求） */
-    @media (min-width: 1100px) {
+    /* 寬版面：法人未平倉表格移到走勢圖右側（左圖右表，2026-11-24 老公要求）
+       2026-12-10 老公要求：折疊機內螢幕（845×799）就要左右分欄，左 55% 走勢圖＋買賣五檔、右 45% 法人未平倉。
+       門檻由 1100 下修到 760，比例改 55/45，按畫面寬度自動偵測。 */
+    @media (min-width: 760px) {
       body { width: auto; max-width: 1340px; }
       .wrap {
         max-width: 1340px;
         display: grid;
-        grid-template-columns: minmax(0, 1fr) 420px;
-        column-gap: 14px;
+        grid-template-columns: minmax(0, 55fr) minmax(0, 45fr);
+        column-gap: 12px;
         row-gap: 0;
         align-items: start;
       }
@@ -577,15 +579,29 @@
       .wrap > .oi-card {
         grid-column: 2;
         grid-row: 1 / span 2;
-        align-self: start;
+        /* 右欄高度完全跟左欄走（height:0 + min-height:100%，不讓表格內容反推漲高任一列） */
+        height: 0;
+        min-height: 100%;
+        align-self: stretch;
         display: flex;
         flex-direction: column;
-        min-height: 0;
+        min-width: 0;
       }
       .wrap > .card:has(.side-oi) > .side-oi,
       .wrap > .oi-card > .side-oi { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
       .wrap > .quote-card { grid-column: 1; }
       .wrap > .foot { grid-column: 1 / -1; }
+    }
+    /* 760–1099（折疊機／平板）：左右兩欄各變窄，法人表與卡片內距同步壓縮，避免右欄橫向溢出 */
+    @media (min-width: 760px) and (max-width: 1099px) {
+      .wrap { padding: 0 8px; }
+      .wrap > .card { padding: 10px 10px; }
+      .oi { font-size: 13px; }
+      .oi td, .oi th { padding: 2px 1px; }
+      .oi td.oi-close-px, .oi td.oi-close-d { font-size: 12px; }
+      .oi-snum, .oi-inline-num { font-size: 12px; }
+      .oi-sbar-wrap { min-width: 40px; }
+      .oi-table-wrap.has-pick { padding-right: 34px; }
     }
   </style>
 </head>
@@ -2258,7 +2274,8 @@
     }
     // 2026-11-24 老公：按一次「顯示更多」就多 50 天，可一路按到全部
     const OI_HIST_STEP = 50;
-    function oiHistBase() { return window.innerWidth >= 1100 ? 22 : 10; }
+    // 2026-12-10：760 以上改左右分欄，右欄較窄但要填滿，預設列數改 34（折疊機 845 寬可一欄看完）
+    function oiHistBase() { const w = window.innerWidth; if (w >= 1100) return 22; if (w >= 760) return 28; return 10; }
     function oiHistView(rows, panel) {
       const all = rows || [];
       const total = all.length;
@@ -7827,7 +7844,7 @@
             // 寬螢幕預設展開時狀態是 null，直接 !null 得 true 會讓第一次點擊無效（要點兩下才收）。
             const shownN = Number(more.getAttribute("data-oi-shown")) || 0;
             const totalN = Number(more.getAttribute("data-oi-total")) || 0;
-            oiHistOpen[panel] = (totalN > 0 && shownN >= totalN) ? ((window.innerWidth >= 1100) ? 22 : 10) : shownN + 50;
+            oiHistOpen[panel] = (totalN > 0 && shownN >= totalN) ? oiHistBase() : shownN + 50;
             renderOi();
           }
           return;
@@ -8262,7 +8279,7 @@
     markChips();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.40";
+        const VER = "4.41";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
