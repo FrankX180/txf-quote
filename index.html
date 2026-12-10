@@ -2346,8 +2346,8 @@
     }
     // 2026-11-24 老公：按一次「顯示更多」就多 50 天，可一路按到全部
     const OI_HIST_STEP = 50;
-    // 2026-12-10：760 以上改左右分欄，右欄較窄但要填滿，預設列數改 34（折疊機 845 寬可一欄看完）
-    function oiHistBase() { const w = window.innerWidth; if (w >= 1100) return 22; if (w >= 760) return 28; return 10; }
+    // 2026-12-10：760 以上改左右分欄，右欄窄但填滿用 25 列（老公指定 25 天、不要上下捲軸）
+    function oiHistBase() { const w = window.innerWidth; if (w >= 1100) return 22; if (w >= 760) return 25; return 10; }
     function oiHistView(rows, panel) {
       const all = rows || [];
       const total = all.length;
@@ -8365,7 +8365,7 @@
     markChips();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.45";
+        const VER = "4.46";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
