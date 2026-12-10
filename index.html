@@ -110,7 +110,7 @@
     .oi-panel { display: none; }
     .oi-panel.on { display: block; }
     .oi .muted { color: #9ca3af; font-weight: 500; font-size: 14px; }
-    .oi .note { margin: 6px 0 0; color: #6b7280; font-size: 14px; line-height: 1.4; }
+    .oi .note { margin: 6px 0 0; color: #6b7280; font-size: 12.5px; line-height: 1.55; }
     .oi td.oi-close-px {
       padding: 2px 0 2px 2px; vertical-align: middle; min-width: 0;
       text-align: right !important;
@@ -526,7 +526,7 @@
     .dn { color: var(--dn); }
     .flat { color: #111; }
     .oi-unit { color: var(--up); font-weight: 800; }
-    .note { font-size: 12px; color: var(--muted); margin-top: 10px; }
+    .note { font-size: 12px; color: var(--muted); margin-top: 10px; line-height: 1.6; }
     .live { font-size: 11px; margin-left: 8px; color: #9ca3af; }
     .live.on { color: #16a34a; }
     .live.holiday-twn { color: #d97706; font-weight: 600; }
@@ -2525,6 +2525,7 @@
       let oiRows;
       let oiKeys;
       let oiNote;
+      let oiNoteLine2 = "";
       if (oiNetFlow) {
         oiKeys = ["foreign", "trust", "dealer", "retail"];
         oiRows = hist.map((r, i) => ({
@@ -2535,11 +2536,11 @@
           dealer: oiDayDiff(hist, i, "dealer"),
           retail: r.retailDelta != null ? r.retailDelta : oiDayDiff(hist, i, "retail"),
         }));
-        oiNote = "<b class=\"oi-unit\">單位：大台等值口（大台＋小台/4＋微台/20）</b>；相對前一交易日未平倉淨額變化；點表頭開關 K 線副圖（最多兩個）";
+        oiNote = "<b class=\"oi-unit\">單位</b> 大台等值口（大台＋小台／4＋微台／20）";
       } else {
         oiKeys = ["foreign", "trust", "dealer", "retail"];
         oiRows = hist;
-        oiNote = "<b class=\"oi-unit\">單位：大台等值口（大台＋小台/4＋微台/20）</b>；數字為淨未平倉（多−空）；點表頭開關 K 線副圖（最多兩個）";
+        oiNote = "<b class=\"oi-unit\">單位</b> 大台等值口（大台＋小台／4＋微台／20）";
       }
       const night = uncover.night;
       const day0 = String((hist[0] && hist[0].date) || uncover.date || "").replace(/\D/g, "");
@@ -2700,18 +2701,17 @@
           oiRows = splitRows.concat(oiRows);
         }
         // （11/10 夜盤列已改由 nnGroup 包成 11/11 一組，在下面統一插到最上面）
-        // 說明文字必須跟實際列數一致：夜盤段未結算（nightOk=false）時只有日盤一列，
-        // 不能寫「上方兩列」；連 nightClose 都取不到時要講明用的是前一交易日收盤。
+        // 說明文字必須跟實際列數一致：夜盤段未結算（nightOk=false）時只有日盤一列。
         if (nextNightOk) {
-          oiNote += "；最上列＝10 日夜盤段（今晨已收盤，屬下一個交易日；今日日盤籌碼盤後才公布），其下為上一交易日；日盤漲跌以今晨夜盤收盤為基準";
+          oiNoteLine2 = "最上列＝10 夜盤段（今晨已收盤）";
         } else if (!nightOk) {
-          oiNote += dayBaseNight != null
-            ? "；今日夜盤段尚未結算，合計列下只掛日盤段一列；日盤漲跌以今晨夜盤收盤為基準"
-            : "；今日夜盤段尚未結算，合計列下只掛日盤段一列；日盤漲跌以前一交易日收盤為基準（今晨夜盤收盤尚未取得）";
+          oiNoteLine2 = dayBaseNight != null
+            ? "合計只掛日盤段（夜盤未結算）；日盤漲跌對今晨夜盤收盤"
+            : "合計只掛日盤段（夜盤未結算）；日盤漲跌對前一日收盤";
         } else {
-          oiNote += oiNetFlow
-            ? "；最上列＝今日合計，其下 ├─夜盤段、└─日盤段；日盤漲跌以夜盤收盤為基準、夜盤漲跌以前一交易日日盤收盤為基準，兩列相加＝合計列（夜盤段＝前一晚 15:00 起的成交淨口）"
-            : "；最上列＝今日合計，其下 ├─夜盤段、└─日盤段拆分（夜盤段為前一晚成交後估水位）；此模式三列都是水位，不可相加（相加只適用淨進出模式）；日盤漲跌以夜盤收盤為基準、夜盤漲跌以前一交易日日盤收盤為基準";
+          oiNoteLine2 = oiNetFlow
+            ? "合計＝夜盤段＋日盤段（兩列相加）；漲跌各自對上一段收盤"
+            : "合計＝夜盤段＋日盤段（都是水位，不相加）；漲跌各自對上一段收盤";
         }
       }
       // 老公 2026-11-11 定案：有今晨已收盤的夜盤段就把「11/11」這組建起來放最上面，
@@ -2724,10 +2724,12 @@
         const _nnT8 = String((nextNight && nextNight.tradeDate) || "").replace(/\D/g, "");
         const _mmdd = (s) => (s.length >= 8 ? s.slice(4, 6) + "/" + s.slice(6, 8) : "");
         const _dd = (s) => (s.length >= 8 ? String(+s.slice(6, 8)) : "");
-        oiNote += nnGroup[0] && nnGroup[0]._est
-          ? "；最上列＝" + _mmdd(_nnT8) + "（日盤籌碼＝14:10 後以「前日水位＋當日成交淨額」暫估，標「估」；期交所公布未平倉後自動換真值），其下 ├─" + _dd(_nnD8) + "(夜) 已收盤、└─" + _dd(_nnT8) + "(日) 暫估"
-          : "；最上列＝" + _mmdd(_nnT8) + "（今日日盤籌碼盤後才公布），其下 ├─" + _dd(_nnD8) + "(夜) 已收盤、└─" + _dd(_nnT8) + "(日) 尚未開盤";
+        oiNoteLine2 = nnGroup[0] && nnGroup[0]._est
+          ? "最上列＝" + _mmdd(_nnT8) + "；下掛 " + _dd(_nnD8) + "(夜)、" + _dd(_nnT8) + "(日) 皆暫估"
+          : "最上列＝" + _mmdd(_nnT8) + "；下掛 " + _dd(_nnD8) + "(夜) 已收盤、" + _dd(_nnT8) + "(日) 待公布";
       }
+      if (oiNoteLine2) oiNote += "<br>" + oiNoteLine2;
+      oiNote += "<br>點欄頭開 K 線副圖（最多 2 個）";
       oiEl.innerHTML = oiBuildHistTable("oi", oiRows, oiKeys, oiLabs, oiNote);
 
       const bigLabs = { top10: "十大", top10Spec: "特法", pc: "P/C%", vix: "VIX" };
@@ -8365,7 +8367,7 @@
     markChips();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.46";
+        const VER = "4.47";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
