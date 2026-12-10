@@ -662,6 +662,12 @@
     .oi-card.oi-narrow .oi-inline-num { font-size: 11px; }
     .oi-card.oi-narrow .oi-sbar-wrap { min-width: 30px; }
     .oi-card.oi-narrow .oi-table-wrap.has-pick { padding-right: 26px; }
+    /* 估值列標記（2026-12-10）：日盤籌碼在期交所未平倉上架前先標「估」 */
+    .oi-est {
+      display: inline-block; margin-left: 3px; padding: 0 3px;
+      font-size: 10px; font-weight: 800; line-height: 1.35;
+      color: #b45309; background: #fef3c7; border-radius: 3px;
+    }
     /* 左欄被拖窄（.wrap 加 .left-narrow）：五檔收一級字與欄寬 */
     .wrap.left-narrow .ob { font-size: 14px; }
     .wrap.left-narrow .ob .pxb,
@@ -2433,7 +2439,9 @@
         const trAttr = r._treeParent
           ? ` class="${(trCls + " oi-tree-parent").trim()}" data-oi-tree="${r._treeKey || ""}"`
           : (trCls.trim() ? ` class="${trCls.trim()}"` : "");
-        html += `<tr${trAttr}><td>${dateLab}</td>${oiCloseCells(r.close, prevClose)}`;
+        // 2026-12-10：估值列（14:10 後以「前日水位＋當日成交淨額」暫估、15:20 未平倉上架後換真值）標「估」
+        const estLab = r._est ? `<span class="oi-est" title="14:10 後以「前日水位＋當日成交淨額」暫估，期交所未平倉上架後自動換真值">估</span>` : "";
+        html += `<tr${trAttr}><td>${dateLab}${estLab}</td>${oiCloseCells(r.close, prevClose)}`;
         keys.forEach((k) => {
           if (k === "pc" || k === "vix") {
             const nv = r[k] == null ? null : Number(r[k]);
@@ -2541,6 +2549,10 @@
       // 拆法：夜盤列 B = night.xxxDelta；日盤列 A = 歷史列 C − B；A + B 必定等於 C。
       const splitRows = [];
       const baseDay = hist[0] || {};
+      // 2026-12-10：hist[0] 是「前日水位＋今日成交淨額」暫估（oiEst）時，合計列標「估」
+      if (hist[0] && hist[0].oiEst && oiRows[0]) {
+        oiRows[0] = Object.assign({}, oiRows[0], { _est: true });
+      }
       // 夜盤段屬「次一交易日」：10/29 15:00 起的夜盤是 10/30 的夜盤段，標籤要用 tradeDate。
       // 只有「屬於今日交易日」的夜盤段才併進來，A（日盤段）＋B（夜盤段）＝C（今日合計）才成立。
       const nightTradeDate = night && (night.tradeDate || night.date)
@@ -2594,6 +2606,8 @@
       // 父列 11/11 先佔位（日盤籌碼盤後才公布）、子列 ├─10(夜) 有數字、└─11(日) 未開盤空白。
       let nnGroup = null;
       if (nextNightOk && nnRow) {
+        // 這一組是「下一個交易日」：日盤還沒發生，籌碼盤後才公布，所以父列與日盤段先佔位留空。
+        // （今日日盤的估值列不在這裡，而是 hist[0]／oiEst，由上方正常路徑渲染並標「估」）
         nnGroup = [
           {
             date: nextNightDate, session: "daytotal", close: null, _prevClose: null,
@@ -2624,6 +2638,7 @@
           session: "daypart",
           close: baseDay.close,
           _splitRow: true,
+          _est: !!baseDay.oiEst,
           _splitEnd: !nightOk,
           // 老公定案（2026-11-06）：日盤漲跌要看「相對夜盤收盤」，不是相對前一交易日日盤收盤。
           // 台指期連續交易，日盤 08:45 開盤接的是今晨 05:00 夜盤收盤；用前一交易日日盤收盤當基準，
@@ -2709,7 +2724,9 @@
         const _nnT8 = String((nextNight && nextNight.tradeDate) || "").replace(/\D/g, "");
         const _mmdd = (s) => (s.length >= 8 ? s.slice(4, 6) + "/" + s.slice(6, 8) : "");
         const _dd = (s) => (s.length >= 8 ? String(+s.slice(6, 8)) : "");
-        oiNote += "；最上列＝" + _mmdd(_nnT8) + "（今日日盤籌碼盤後才公布），其下 ├─" + _dd(_nnD8) + "(夜) 已收盤、└─" + _dd(_nnT8) + "(日) 尚未開盤";
+        oiNote += nnGroup[0] && nnGroup[0]._est
+          ? "；最上列＝" + _mmdd(_nnT8) + "（日盤籌碼＝14:10 後以「前日水位＋當日成交淨額」暫估，標「估」；期交所公布未平倉後自動換真值），其下 ├─" + _dd(_nnD8) + "(夜) 已收盤、└─" + _dd(_nnT8) + "(日) 暫估"
+          : "；最上列＝" + _mmdd(_nnT8) + "（今日日盤籌碼盤後才公布），其下 ├─" + _dd(_nnD8) + "(夜) 已收盤、└─" + _dd(_nnT8) + "(日) 尚未開盤";
       }
       oiEl.innerHTML = oiBuildHistTable("oi", oiRows, oiKeys, oiLabs, oiNote);
 
@@ -8292,6 +8309,7 @@
         startPoll();
         startLive1mGuard();
         ensureLive1m(true);
+        if (typeof loadUncover === "function") loadUncover();
       } else stopPoll();
     });
 
@@ -8347,7 +8365,7 @@
     markChips();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.44";
+        const VER = "4.45";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
@@ -8394,6 +8412,11 @@
       if (lastOiGate !== null && lastOiGate !== gate) loadUncover();
       lastOiGate = gate;
     }, 60000);
+    // 2026-12-10 老公指正：法人未平倉只在開頁那一次載入，日盤結束後資料更新（14:1x 成交口數估列、15:2x 未平倉）
+    // 頁面完全不會自己吃到，要手動重整才看得到。改成每 5 分鐘重載一次（分頁可見才打），回到前景也補一次。
+    let oiReloadTimer = setInterval(() => {
+      if (document.visibilityState === "visible") loadUncover();
+    }, 300000);
 
     // 左右欄分隔線（2026-12-10 老公要求）：拖曳或點一下，每 3% 一段；設定存 localStorage，預設 50/50
     (function splitter() {
