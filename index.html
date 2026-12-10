@@ -828,9 +828,9 @@
     let daySpan = 0;
     let chartMode = "line";
     let kInt = "1";
-    // 2026-12-10：走勢模式可把折線就地換成 1 分 K（附圖不變）
+    // 2026-12-10：折線模式可切 1 分 K（附圖不變）；預設折線＋每分鐘高低細線
     let lineCandle = false;
-    try { lineCandle = localStorage.getItem("txfLineCandle") === "1"; } catch (e) {}
+    try { lineCandle = localStorage.getItem("txfLineCandle2") === "1"; } catch (e) {}
     (function applyUrlBoot() {
       try {
         const q = new URLSearchParams(location.search);
@@ -5498,6 +5498,27 @@
         ctx.restore();
       });
 
+      // 2026-12-10 老公要求：折線只連收盤價，盤中最高／最低看不到 → 每個節點補畫該分鐘高低細線（折線本身不動）
+      if (drawLineChart && !twnSim) {
+        ctx.save();
+        ctx.lineWidth = 1;
+        for (let i = 0; i < pts.length; i++) {
+          const p = pts[i];
+          if (p.twn || p.high == null || p.low == null) continue;
+          const xc = Math.round(xAtI(i, p.time)) + 0.5;
+          if (xc < padL || xc > padL + cw) continue;
+          const yh = yAt(p.high), yl = yAt(p.low);
+          if (Math.abs(yl - yh) < 1) continue;
+          const o = p.open != null ? p.open : p.px;
+          ctx.strokeStyle = p.px >= o ? "rgba(211,47,47,0.55)" : "rgba(27,138,62,0.55)";
+          ctx.beginPath();
+          ctx.moveTo(xc, yh);
+          ctx.lineTo(xc, yl);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
       ctx.lineWidth = 1;
       ctx.lineJoin = "round";
       ctx.lineCap = "round";
@@ -7889,7 +7910,7 @@
         oiChartActive = false;
         chartMode = "line";
         lineCandle = !lineCandle;
-        try { localStorage.setItem("txfLineCandle", lineCandle ? "1" : "0"); } catch (e) {}
+        try { localStorage.setItem("txfLineCandle2", lineCandle ? "1" : "0"); } catch (e) {}
         markChips();
         draw(true);
       };
@@ -8423,7 +8444,7 @@
     markChips();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.51";
+        const VER = "4.52";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
