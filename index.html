@@ -5431,13 +5431,13 @@
       // 必須畫在高低線之前，否則會把線蓋淡
       const gUpM = yFlat != null ? ctx.createLinearGradient(0, yFlat, 0, padT) : null;
       if (gUpM) {
-        gUpM.addColorStop(0, "rgba(211,47,47,0.34)");
-        gUpM.addColorStop(1, "rgba(211,47,47,0.02)");
+        gUpM.addColorStop(0, "rgba(211,47,47,0.20)");
+        gUpM.addColorStop(1, "rgba(211,47,47,0.01)");
       }
       const gDnM = yFlat != null ? ctx.createLinearGradient(0, yFlat, 0, padT + chP) : null;
       if (gDnM) {
-        gDnM.addColorStop(0, "rgba(27,138,62,0.34)");
-        gDnM.addColorStop(1, "rgba(27,138,62,0.02)");
+        gDnM.addColorStop(0, "rgba(27,138,62,0.20)");
+        gDnM.addColorStop(1, "rgba(27,138,62,0.01)");
       }
       function areaPathM(seg) {
         ctx.beginPath();
@@ -8399,7 +8399,7 @@
     markChips();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.57";
+        const VER = "4.58";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
