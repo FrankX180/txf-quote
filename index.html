@@ -5427,10 +5427,49 @@
       }
       if (run.length >= 2) runs.push(run);
 
-      // 2026-12-11 老公要求：一般折線（含面積漸層）全部拿掉，只留每分鐘高低線，避免兩層線疊在一起眼花
-
-      // 每分鐘一根 1px 直線：該分鐘最高到最低（取代收盤價連線，2026-12-11 老公指定）
+      // 漸層填色（當日與 2～5 日都要）：平盤以上紅、以下綠，以收盤價走勢當邊界（老公 2026-12-11）
+      // 必須畫在高低線之前，否則會把線蓋淡
+      const gUpM = yFlat != null ? ctx.createLinearGradient(0, yFlat, 0, padT) : null;
+      if (gUpM) {
+        gUpM.addColorStop(0, "rgba(211,47,47,0.34)");
+        gUpM.addColorStop(1, "rgba(211,47,47,0.02)");
+      }
+      const gDnM = yFlat != null ? ctx.createLinearGradient(0, yFlat, 0, padT + chP) : null;
+      if (gDnM) {
+        gDnM.addColorStop(0, "rgba(27,138,62,0.34)");
+        gDnM.addColorStop(1, "rgba(27,138,62,0.02)");
+      }
+      function areaPathM(seg) {
+        ctx.beginPath();
+        ctx.moveTo(seg[0].x, yFlat);
+        seg.forEach((p) => ctx.lineTo(p.x, p.y));
+        ctx.lineTo(seg[seg.length - 1].x, yFlat);
+        ctx.closePath();
+      }
       if (!twnSim) {
+        runs.forEach((seg) => {
+          if (!gUpM || !gDnM) return;
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(padL, padT, w - padL - padR, Math.max(0, yFlat - padT));
+          ctx.clip();
+          areaPathM(seg);
+          ctx.fillStyle = gUpM;
+          ctx.fill();
+          ctx.restore();
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(padL, yFlat, w - padL - padR, Math.max(0, padT + chP - yFlat));
+          ctx.clip();
+          areaPathM(seg);
+          ctx.fillStyle = gDnM;
+          ctx.fill();
+          ctx.restore();
+        });
+      }
+
+      // 2026-12-11 老公要求：當日＝只畫每分鐘高低 1px 直線；2～5 日＝恢復原本折線（不畫高低線）
+      if (!twnSim && !multi) {
         ctx.save();
         ctx.lineWidth = 1;
         for (let i = 0; i < pts.length; i++) {
@@ -5454,11 +5493,46 @@
       ctx.lineJoin = "round";
       ctx.lineCap = "round";
       runs.forEach((seg) => {
-        if (!twnSim) return; // 單日：折線已停用，只留高低線
-        ctx.beginPath();
-        seg.forEach((p, i) => { if (i) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y); });
-        ctx.strokeStyle = TWN_COLOR;
-        ctx.stroke();
+        if (!twnSim && !multi) return; // 單日：折線停用，只留高低線
+        if (twnSim) {
+          ctx.beginPath();
+          seg.forEach((p, i) => { if (i) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y); });
+          ctx.strokeStyle = TWN_COLOR;
+          ctx.stroke();
+          return;
+        }
+        for (let i = 1; i < seg.length; i++) {
+          const a = seg[i - 1], b = seg[i];
+          // 富台填補段（多日）：橘色；其餘跨平盤紅／綠
+          if (a.twn || b.twn) {
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
+            ctx.strokeStyle = TWN_COLOR;
+            ctx.stroke();
+            continue;
+          }
+          if (!flatPending && (a.px - flat) * (b.px - flat) < 0 && b.px !== a.px) {
+            const t = (flat - a.px) / (b.px - a.px);
+            const xm = a.x + (b.x - a.x) * t;
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(xm, yFlat);
+            ctx.strokeStyle = a.px >= flat ? "#d32f2f" : "#1b8a3e";
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(xm, yFlat);
+            ctx.lineTo(b.x, b.y);
+            ctx.strokeStyle = b.px >= flat ? "#d32f2f" : "#1b8a3e";
+            ctx.stroke();
+          } else {
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
+            ctx.strokeStyle = flatPending ? "#94a3b8" : ((a.px >= flat || b.px >= flat) ? "#d32f2f" : "#1b8a3e");
+            ctx.stroke();
+          }
+        }
       });
 
       // 成交量柱：價格區底部帶，紅漲綠跌，高度＝該點量／全場最大量（開根號縮放，避免開盤單根頂天）
@@ -8325,7 +8399,7 @@
     markChips();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.55";
+        const VER = "4.57";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
