@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
@@ -5840,7 +5840,7 @@
           const lp = segs[segs.length - 1];
           if (last && lp && !(holding && hoverIdx != null)) {
             const lab = (last.d > 0 ? "+" : "") + Math.round(last.d) + "口";
-            ctx.font = "10pt sans-serif";
+            ctx.font = "10pt 'Microsoft JhengHei', 'Noto Sans TC', sans-serif";
             ctx.fillStyle = last.d >= 0 ? "#d32f2f" : "#1b8a3e";
             ctx.textBaseline = "middle";
             const tw = ctx.measureText(lab).width;
@@ -5920,7 +5920,7 @@
           const ib = imbHit.ibs[bi];
           if (sp && ib) {
             const lab = (ib.d > 0 ? "+" : "") + Math.round(ib.d) + "口";
-            ctx.font = "10pt sans-serif";
+            ctx.font = "10pt 'Microsoft JhengHei', 'Noto Sans TC', sans-serif";
             const tw2 = ctx.measureText(lab).width;
             let ix = sp.x + 6;
             let iy = sp.y;
@@ -8325,7 +8325,7 @@
     markChips();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.53";
+        const VER = "4.54";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
