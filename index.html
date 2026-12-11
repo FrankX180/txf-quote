@@ -5440,8 +5440,8 @@
           if (xc < padL || xc > padL + cw) continue;
           const yh = yAt(p.high), yl = yAt(p.low);
           if (Math.abs(yl - yh) < 1) continue;
-          const o = p.open != null ? p.open : p.px;
-          ctx.strokeStyle = p.px >= o ? "#d32f2f" : "#1b8a3e";
+          // 顏色改以「該分鐘收盤價 vs 平盤（昨收 CRefPrice）」判定，不再用開盤（老公 2026-12-11 指定）
+          ctx.strokeStyle = flatPending ? "#94a3b8" : (p.px >= flat ? "#d32f2f" : "#1b8a3e");
           ctx.beginPath();
           ctx.moveTo(xc, yh);
           ctx.lineTo(xc, yl);
@@ -8325,7 +8325,7 @@
     markChips();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.54";
+        const VER = "4.55";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
