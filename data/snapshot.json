@@ -1,23 +1,23 @@
 {
-  "fetchedAt": "2026-12-12 04:03:31",
+  "fetchedAt": "2026-12-12 04:14:29",
   "source": "yahoo tw.stock StockServices.stockList WTX& WCDF& WCCF&",
   "session": "night",
   "night": {
     "SymbolID": "WTX&",
     "DispCName": "台指期近一",
     "DispEName": "WTX&",
-    "CLastPrice": "37342",
+    "CLastPrice": "37283",
     "COpenPrice": "36659",
     "CHighPrice": "37499",
     "CLowPrice": "36180",
     "CCeilPrice": "40174",
     "CFloorPrice": "32870",
     "CRefPrice": "36522",
-    "CDiff": "820",
-    "CDiffRate": "2.25",
-    "CTotalVolume": "43614",
+    "CDiff": "761",
+    "CDiffRate": "2.08",
+    "CTotalVolume": "43817",
     "CDate": "20261211",
-    "CTime": "040329",
+    "CTime": "041425",
     "inMarket": "15415",
     "outMarket": "17766",
     "marketStatus": "close",
@@ -86,16 +86,16 @@
     {
       "symbol": "WCDF&",
       "name": "台積電期貨近一",
-      "last": "2044",
-      "diff": "36",
-      "rate": "1.79"
+      "last": "2043",
+      "diff": "35",
+      "rate": "1.74"
     },
     {
       "symbol": "WCCF&",
       "name": "聯電期貨近一",
-      "last": "86.1",
-      "diff": "2.8",
-      "rate": "3.36"
+      "last": "86.0",
+      "diff": "2.7",
+      "rate": "3.24"
     }
   ]
 }
