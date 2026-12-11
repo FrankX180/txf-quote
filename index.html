@@ -713,7 +713,6 @@
                 <button class="chip" data-line="3" type="button">３日</button>
                 <button class="chip" data-line="4" type="button">４日</button>
                 <button class="chip" data-line="5" type="button">５日</button>
-                <button class="chip k1jump" id="btnK1" type="button" title="直接切 1 分 K（看真實高低點，不用在走勢圖上目測收盤）">1分K</button>
               </span>
               <span class="chip-group" id="kGroup" hidden>
                 <button class="chip" data-k="1" type="button">１分</button>
@@ -828,9 +827,6 @@
     let daySpan = 0;
     let chartMode = "line";
     let kInt = "1";
-    // 2026-12-10：折線模式可切 1 分 K（附圖不變）；預設折線＋每分鐘高低細線
-    let lineCandle = false;
-    try { lineCandle = localStorage.getItem("txfLineCandle2") === "1"; } catch (e) {}
     (function applyUrlBoot() {
       try {
         const q = new URLSearchParams(location.search);
@@ -5431,75 +5427,10 @@
       }
       if (run.length >= 2) runs.push(run);
 
-      // 平盤未定（yFlat=null）時不建漸層：null 會被 Canvas 當成 0，整張圖會被單色（綠）塗滿
-      const gUp = yFlat == null ? null : ctx.createLinearGradient(0, padT, 0, yFlat);
-      if (gUp) {
-        gUp.addColorStop(0, "rgba(211,47,47,0.32)");
-        gUp.addColorStop(1, "rgba(211,47,47,0.00)");
-      }
-      const gDn = yFlat == null ? null : ctx.createLinearGradient(0, yFlat, 0, padT + chP);
-      if (gDn) {
-        gDn.addColorStop(0, "rgba(27,138,62,0.00)");
-        gDn.addColorStop(1, "rgba(27,138,62,0.32)");
-      }
+      // 2026-12-11 老公要求：一般折線（含面積漸層）全部拿掉，只留每分鐘高低線，避免兩層線疊在一起眼花
 
-      function areaPath(seg) {
-        ctx.beginPath();
-        ctx.moveTo(seg[0].x, yFlat);
-        seg.forEach((p) => ctx.lineTo(p.x, p.y));
-        ctx.lineTo(seg[seg.length - 1].x, yFlat);
-        ctx.closePath();
-      }
-      // 2026-12-10 老公要求：走勢模式可把折線「就地」換成 1 分 K，成交量／內外盤附圖維持現況。
-      const drawLineChart = !(lineCandle && !twnSim);
-      if (lineCandle && !twnSim) {
-        // 老公 2026-12-10：密度太高，K 棒只畫 1px 寬的直線（最高到最低）
-        ctx.save();
-        ctx.lineWidth = 1;
-        for (let i = 0; i < pts.length; i++) {
-          const p = pts[i];
-          if (p.twn) continue;
-          const xc = Math.round(xAtI(i, p.time)) + 0.5;
-          // 軸外（未來棒／超出繪圖區）不畫
-          if (xc < padL || xc > padL + cw) continue;
-          const o = p.open != null ? p.open : p.px;
-          const c = p.px;
-          const hi = p.high != null ? Math.max(p.high, o, c) : Math.max(o, c);
-          const lo = p.low != null ? Math.min(p.low, o, c) : Math.min(o, c);
-          const yh = yAt(hi), yl = yAt(lo);
-          if (Math.abs(yl - yh) < 0.5) continue;
-          ctx.strokeStyle = c >= o ? "#d32f2f" : "#1b8a3e";
-          ctx.beginPath();
-          ctx.moveTo(xc, yh);
-          ctx.lineTo(xc, yl);
-          ctx.stroke();
-        }
-        ctx.restore();
-      }
-
-      runs.forEach((seg) => {
-        if (!drawLineChart) return;
-        if (twnSim || !gUp || !gDn) return; // 平盤基準未到＝不上色也不填色，避免灰線配整片綠被誤讀成跌勢
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(padL, padT, w - padL - padR, Math.max(0, yFlat - padT));
-        ctx.clip();
-        areaPath(seg);
-        ctx.fillStyle = gUp;
-        ctx.fill();
-        ctx.restore();
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(padL, yFlat, w - padL - padR, Math.max(0, padT + chP - yFlat));
-        ctx.clip();
-        areaPath(seg);
-        ctx.fillStyle = gDn;
-        ctx.fill();
-        ctx.restore();
-      });
-
-      // 2026-12-10 老公要求：折線只連收盤價，盤中最高／最低看不到 → 每個節點補畫該分鐘高低細線（折線本身不動）
-      if (drawLineChart && !twnSim) {
+      // 每分鐘一根 1px 直線：該分鐘最高到最低（取代收盤價連線，2026-12-11 老公指定）
+      if (!twnSim) {
         ctx.save();
         ctx.lineWidth = 1;
         for (let i = 0; i < pts.length; i++) {
@@ -5510,7 +5441,7 @@
           const yh = yAt(p.high), yl = yAt(p.low);
           if (Math.abs(yl - yh) < 1) continue;
           const o = p.open != null ? p.open : p.px;
-          ctx.strokeStyle = p.px >= o ? "rgba(211,47,47,0.55)" : "rgba(27,138,62,0.55)";
+          ctx.strokeStyle = p.px >= o ? "#d32f2f" : "#1b8a3e";
           ctx.beginPath();
           ctx.moveTo(xc, yh);
           ctx.lineTo(xc, yl);
@@ -5523,46 +5454,11 @@
       ctx.lineJoin = "round";
       ctx.lineCap = "round";
       runs.forEach((seg) => {
-        if (!drawLineChart) return;
-        if (twnSim) {
-          ctx.beginPath();
-          seg.forEach((p, i) => { if (i) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y); });
-          ctx.strokeStyle = TWN_COLOR;
-          ctx.stroke();
-          return;
-        }
-        for (let i = 1; i < seg.length; i++) {
-          const a = seg[i - 1], b = seg[i];
-          // 富台填補段（多日）：橘色；其餘紅/綠跨平盤色
-          if (a.twn || b.twn) {
-            ctx.beginPath();
-            ctx.moveTo(a.x, a.y);
-            ctx.lineTo(b.x, b.y);
-            ctx.strokeStyle = TWN_COLOR;
-            ctx.stroke();
-            continue;
-          }
-          if (!flatPending && (a.px - flat) * (b.px - flat) < 0 && b.px !== a.px) {
-            const t = (flat - a.px) / (b.px - a.px);
-            const xm = a.x + (b.x - a.x) * t;
-            ctx.beginPath();
-            ctx.moveTo(a.x, a.y);
-            ctx.lineTo(xm, yFlat);
-            ctx.strokeStyle = a.px >= flat ? "#d32f2f" : "#1b8a3e";
-            ctx.stroke();
-            ctx.beginPath();
-            ctx.moveTo(xm, yFlat);
-            ctx.lineTo(b.x, b.y);
-            ctx.strokeStyle = b.px >= flat ? "#d32f2f" : "#1b8a3e";
-            ctx.stroke();
-          } else {
-            ctx.beginPath();
-            ctx.moveTo(a.x, a.y);
-            ctx.lineTo(b.x, b.y);
-            ctx.strokeStyle = flatPending ? "#94a3b8" : ((a.px >= flat || b.px >= flat) ? "#d32f2f" : "#1b8a3e");
-            ctx.stroke();
-          }
-        }
+        if (!twnSim) return; // 單日：折線已停用，只留高低線
+        ctx.beginPath();
+        seg.forEach((p, i) => { if (i) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y); });
+        ctx.strokeStyle = TWN_COLOR;
+        ctx.stroke();
       });
 
       // 成交量柱：價格區底部帶，紅漲綠跌，高度＝該點量／全場最大量（開根號縮放，避免開盤單根頂天）
@@ -7817,8 +7713,6 @@
       const kOn = chartMode === "k";
       const btnK = $("btnKMode");
       if (btnK) btnK.classList.toggle("on", kOn);
-      const k1b = $("btnK1");
-      if (k1b) k1b.classList.toggle("on", !kOn && !!lineCandle);
       const lg = $("lineGroup");
       const kg = $("kGroup");
       if (lg) lg.hidden = kOn;
@@ -7898,19 +7792,6 @@
           chartMode = "k";
           if (!kInt) kInt = "1";
         }
-        markChips();
-        draw(true);
-      };
-    }
-
-    // 2026-12-10 老公要求：走勢模式（當日／多日）一鍵把折線換成 1 分 K，下面的內外盤／成交量維持現況
-    const btnK1 = $("btnK1");
-    if (btnK1) {
-      btnK1.onclick = () => {
-        oiChartActive = false;
-        chartMode = "line";
-        lineCandle = !lineCandle;
-        try { localStorage.setItem("txfLineCandle2", lineCandle ? "1" : "0"); } catch (e) {}
         markChips();
         draw(true);
       };
@@ -8444,7 +8325,7 @@
     markChips();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.52";
+        const VER = "4.53";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
