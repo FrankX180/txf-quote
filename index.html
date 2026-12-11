@@ -676,6 +676,17 @@
     .wrap.left-narrow .ob .pxa { font-size: 13px; }
     .wrap.left-narrow .ob col.c-qty { width: 48px; }
     .wrap.left-narrow .ob col.c-px { width: 54px; }
+    /* 附圖高度把手（2026-12-11）：拖曳調整成交量／內外盤合計高度，兩者平均分配 */
+    .sub-handle {
+      position: absolute; left: 0; right: 0; height: 16px; margin-top: -8px;
+      cursor: row-resize; touch-action: none; display: none; z-index: 4;
+    }
+    .sub-handle::before {
+      content: ""; position: absolute; left: 50%; top: 6px; width: 48px; height: 3px;
+      margin-left: -24px; border-radius: 2px; background: #c3c8cf;
+      box-shadow: 0 0 0 1px rgba(255,255,255,.75);
+    }
+    .sub-handle:hover::before, .sub-handle.dragging::before { background: #b91c1c; }
   </style>
 </head>
 <body>
@@ -734,6 +745,7 @@
           </div>
           <div class="meta" id="sumline"></div>
           <canvas id="chart" width="720" height="280"></canvas>
+        <div class="sub-handle" id="subHandle" title="拖曳調整附圖高度"></div>
           <div id="kWrap">
             <div id="khost"><div id="deductLayer"></div></div>
             <button type="button" class="range-ma-gear" id="rangeMaGear" hidden title="震盪 MA 設定">⚙</button>
@@ -827,6 +839,12 @@
     let daySpan = 0;
     let chartMode = "line";
     let kInt = "1";
+    // 附圖（成交量＋內外盤）合計高度，可拖把手調整；預設 96（各 45／45）
+    let subTotal = 96;
+    try {
+      const sv = +localStorage.getItem("txfSubH");
+      if (sv >= 60 && sv <= 260) subTotal = sv;
+    } catch (e) {}
     (function applyUrlBoot() {
       try {
         const q = new URLSearchParams(location.search);
@@ -5347,14 +5365,28 @@
       const multi = daySpan >= 2;
       // 多日不畫底部 X 文字（靠十字線讀時間），只留窄底邊
       const padL = 48, padR = 33, padT = 10, padB = multi ? 8 : 22;
-      const imbH = showImb && !multi ? 52 : 0;
-      const imbGap = imbH ? 6 : 0;
+      // 附圖高度：把手拖動改合計高度，成交量與內外盤平均分配（老公 2026-12-11）
+      const showSub = (showImb && !multi) ? true : false;
+      const subH = Math.max(60, Math.min(260, subTotal));
+      const imbH = showSub ? Math.round((subH - 6) / 2) : 0;
+      const imbGap = showSub ? 6 : 0;
       const cw = w - padL - padR;
       const ch = h - padT - padB - imbH - imbGap;
-      // 成交量帶：只在「當日單盤走勢」時佔用價格區底部 44px
-      const volH = (showImb && !multi && !twnSim) ? 44 : 0;
+      const volH = showSub ? Math.max(0, subH - 6 - imbH) : 0;
       const chP = ch - volH;
       const imbTop = padT + ch + imbGap;
+      // 把手位置：價格區與附圖交界（CSS px，相對 .grid）
+      {
+        const hd = $("subHandle");
+        if (hd) {
+          if (showSub) {
+            hd.style.display = "block";
+            hd.style.top = (c.offsetTop + padT + chP) + "px";
+          } else {
+            hd.style.display = "none";
+          }
+        }
+      }
       // 多日：有資料段落連續拼接 + 段間小縫；不按日曆開整天空窗
       const xAtI = (i, t) => multi && wins.length
         ? mapOnWindows(t, wins, padL, cw)
@@ -8406,9 +8438,41 @@
       }, 30000);
     })();
     markChips();
+    // 附圖高度把手：拖曳改變成交量＋內外盤合計高度（兩者平分），記在 localStorage
+    (function subHandle() {
+      const hd = $("subHandle");
+      if (!hd) return;
+      let dragging = false, startY = 0, startSub = 96, pending = false;
+      const redraw = () => {
+        if (pending) return;
+        pending = true;
+        requestAnimationFrame(() => { pending = false; try { draw(true); } catch (err) {} });
+      };
+      hd.addEventListener("pointerdown", (e) => {
+        dragging = true;
+        startY = e.clientY;
+        startSub = subTotal;
+        hd.classList.add("dragging");
+        try { hd.setPointerCapture(e.pointerId); } catch (err) {}
+        e.preventDefault();
+      });
+      hd.addEventListener("pointermove", (e) => {
+        if (!dragging) return;
+        subTotal = Math.max(60, Math.min(260, Math.round(startSub - (e.clientY - startY))));
+        redraw();
+      });
+      const stop = () => {
+        if (!dragging) return;
+        dragging = false;
+        hd.classList.remove("dragging");
+        try { localStorage.setItem("txfSubH", String(Math.round(subTotal))); } catch (err) {}
+      };
+      hd.addEventListener("pointerup", stop);
+      hd.addEventListener("pointercancel", stop);
+    })();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.59";
+        const VER = "4.60";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
