@@ -134,8 +134,11 @@ def want_uncovered(dt=None):
         if not (620 <= h <= 1000) and not local and not dispatch:
             return False
         return not night_chips_ready(d)
-    # 14:35 起到 17:00（官網實際公布時間在 14:40–15:10 之間跳動；2 分鐘 cron 會被 GitHub 合併成 5 分鐘）
-    in_day = _probe_window_start_hm() <= h <= 1700
+    # 14:35 起到 21:00（官網實際公布時間在 14:40–15:10 之間跳動；2 分鐘 cron 會被 GitHub 合併成 5 分鐘）
+    # 2026-12-14：上限 17:00 改成 21:00。14:5x 抓到的常是「前日水位＋今日成交淨額」暫估列
+    # （oiEst），若 17:00 就收手、而當天官網又晚出，估值會整晚掛在盤面上（實例：12/14 18:15
+    # 日盤仍標「估」）。只要今日日盤還沒定案就一直補抓，定案即停。
+    in_day = _probe_window_start_hm() <= h <= 2100
     in_night = 620 <= h <= 1000
     if in_day:
         return not day_chips_ready(d)
@@ -272,6 +275,10 @@ def day_chips_exist(dt=None):
     if _ymd8(hist0.get("date")) != today:
         return False
     if hist0.get("foreign") is None or hist0.get("trust") is None:
+        return False
+    # 2026-12-14：oiEst 列（成交淨額暫估）不算「已在檔」。少了這條，15:00 後
+    # want_night_only 會以為日盤已齊、只刷夜盤，估列永遠等不到真值覆蓋。
+    if hist0.get("oiEst"):
         return False
     if (
         float(hist0.get("foreign") or 0) == 0.0
