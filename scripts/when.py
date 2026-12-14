@@ -276,10 +276,9 @@ def day_chips_exist(dt=None):
         return False
     if hist0.get("foreign") is None or hist0.get("trust") is None:
         return False
-    # 2026-12-14：oiEst 列（成交淨額暫估）不算「已在檔」。少了這條，15:00 後
-    # want_night_only 會以為日盤已齊、只刷夜盤，估列永遠等不到真值覆蓋。
-    if hist0.get("oiEst"):
-        return False
+    # 注意：這裡不擋 oiEst。本函式只代表「今日日盤列在檔」，估列也算在檔；
+    # 「估列不可當定案」由 day_chips_ready 負責，介入順序由 fetch_uncovered.main
+    # 先問 want_uncovered 決定（2026-12-14）。
     if (
         float(hist0.get("foreign") or 0) == 0.0
         and float(hist0.get("trust") or 0) == 0.0
