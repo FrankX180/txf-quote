@@ -141,7 +141,16 @@ def want_uncovered(dt=None):
     in_day = _probe_window_start_hm() <= h <= 2359
     in_night = 620 <= h <= 1000
     if in_day:
-        return not day_chips_ready(d)
+        if day_chips_ready(d):
+            return False
+        # 2026-12-14（Rumi 二審）：21:00 後降頻成每 30 分鐘一次。異常日（官網整晚不出）
+        # 每 5 分鐘整包會把單輪拖超過 cron 間隔，被 cancel-in-progress 砍掉、commit 到不了。
+        # 用純時間窗口而不是看 fetchedAt：夜盤快路徑也會更新 fetchedAt，讀它會死鎖。
+        if h >= 2100:
+            m = h % 100
+            if not (m <= 4 or 30 <= m <= 34):
+                return False
+        return True
     if in_night:
         return not night_chips_ready(d)
     # 窗外：本機／手動只補「還沒定案」的洞，不重刷已齊資料
