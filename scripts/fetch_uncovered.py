@@ -1903,11 +1903,15 @@ def update_night_only() -> bool:
 def main():
     from when import want_uncovered, want_night_only
 
-    if want_night_only():
-        update_night_only()
-        return
+    # 2026-12-14：先問完整重抓，再問夜盤快路徑。原本夜盤快路徑在前，15:00 後只要
+    # 今日日盤列（含「前日水位＋今日成交淨額」暫估列）在檔就被攔走，官網真值上架也
+    # 永遠不會覆蓋（實例：12/14 18:15 日盤仍標「估」）。完整路徑本身就會刷新
+    # night／nextNight，所以不會漏夜盤；估列拖到窗外時仍由夜盤快路徑接手。
     if not want_uncovered():
-        print("SKIP uncovered")
+        if want_night_only():
+            update_night_only()
+        else:
+            print("SKIP uncovered")
         return
 
     sources = []
