@@ -113,10 +113,10 @@ def _probe_window_start_hm(default=1435):
 
 
 def want_uncovered(dt=None):
-    """日盤法人 14:30–15:30；夜盤成交 平日/週六 06:20–10:00。
+    """日盤法人 14:35–當日結束；夜盤成交 平日/週六 06:20–10:00。
 
-    盤後籌碼以 15:00 前定案為準；已定案後不再重抓（含 workflow_dispatch／本機）。
-    只有 TXF_FORCE=1 才強制重抓。
+    今日日盤未定案（含 oiEst 暫估列）就持續補抓，定案後不再重抓
+    （含 workflow_dispatch／本機）。只有 TXF_FORCE=1 才強制重抓。
     """
     if os.environ.get("TXF_FORCE") == "1":
         return True
@@ -128,17 +128,17 @@ def want_uncovered(dt=None):
     local = not os.environ.get("GITHUB_ACTIONS")
     dispatch = os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
     # 週六早上：補周五夜盤
-    # 注意：雲端每輪會先被 want_night_only 攔走（510–1000 快路徑），這段實際只在
-    # local／workflow_dispatch 的整包路徑生效，兩邊窗口刻意不同（審查 R4）。
+    # 2026-12-14 起 main() 先問 want_uncovered，這段在雲端也會生效（週五夜盤
+    # nextNight 未齊時走整包），不再只限 local／workflow_dispatch。
     if wd == 5:
         if not (620 <= h <= 1000) and not local and not dispatch:
             return False
         return not night_chips_ready(d)
-    # 14:35 起到 21:00（官網實際公布時間在 14:40–15:10 之間跳動；2 分鐘 cron 會被 GitHub 合併成 5 分鐘）
-    # 2026-12-14：上限 17:00 改成 21:00。14:5x 抓到的常是「前日水位＋今日成交淨額」暫估列
-    # （oiEst），若 17:00 就收手、而當天官網又晚出，估值會整晚掛在盤面上（實例：12/14 18:15
-    # 日盤仍標「估」）。只要今日日盤還沒定案就一直補抓，定案即停。
-    in_day = _probe_window_start_hm() <= h <= 2100
+    # 14:35 起到當日結束（官網實際公布時間在 14:40–15:10 之間跳動；2 分鐘 cron 會被 GitHub 合併成 5 分鐘）
+    # 2026-12-14：17:00 → 2100 → 2359。14:5x 抓到的常是「前日水位＋今日成交淨額」暫估列
+    # （oiEst），只要今日日盤沒定案就持續補抓、定案即停，不讓「估」掛整晚。正常日
+    # 15:1x 就定案，成本為零；異常日（官網整晚不出）最多多跑幾十輪整包，可接受。
+    in_day = _probe_window_start_hm() <= h <= 2359
     in_night = 620 <= h <= 1000
     if in_day:
         return not day_chips_ready(d)
@@ -247,8 +247,9 @@ def day_chips_ready(dt=None):
     if not chips_ok:
         return False
     # 大額／特法（官網獨立一條，常晚於三大法人上架）：兩欄都要有值才算定案。
-    # 缺任一欄＝未定案，持續重抓（正常日 15:00 前必到；缺＝異常，更該重抓而非當定案）。
-    if hist0.get("top10") is None or hist0.get("top10Spec") is None:
+    # 2026-12-14 加 18:00 上限：原本無上限，大額晚到的日子 17:00 後會每 5 分鐘整包
+    # 重抓到午夜；18:00 後仍缺就放行定案（與 VIX 的 17:00 上限同風格），缺值留空。
+    if (hist0.get("top10") is None or hist0.get("top10Spec") is None) and hm(d) < 1800:
         return False
     today_vix = (j.get("today") or {}).get("vix")
     if hist0.get("vix") is None and today_vix is None and hm(d) < 1700:
