@@ -1890,8 +1890,9 @@
       const bookSrc = resolveBook(x, sessKey(), last);
       // 開頁第一幀：snapshot/LIVE 還沒到、只有 MIS 推流時，x 沒有 CRefPrice
       // （MIS_QNAME 不帶平盤），漲跌會先顯示「0（—%）」等幾秒才補正（2026-12-18 回報）。
-      // 先用同盤別最後一次成功的平盤補位（cachedRefPx 自帶交易日＋10 小時兩道 guard；
-      // 槽位 sessKey() 就是 session，與 x 同盤別）。
+      // 先用同盤別最後一次成功的平盤補位（cachedRefPx 自帶交易日＋10 小時兩道 guard）。
+      // 槽位 sessKey() 與 x 同盤別：session 只有三處赋值（835 初值、setSession 7829、
+      // 8441 liveSess()），值必定是 day／night，所以 sessKey() 的 fallback（3752）走不到。
       const refReal = n(x.CRefPrice);
       let ref = refReal;
       if (ref == null) ref = cachedRefPx();
