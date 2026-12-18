@@ -1888,7 +1888,13 @@
       // 且與成交價相符，退化為單檔顯示（官方即時），否則整表留白。五檔凍結時段不檢。
       // 五檔單一解析（一條龍）：MIS 官方 → Yahoo 真書 → 空白。其他分支不准再改書（2026-10-17）
       const bookSrc = resolveBook(x, sessKey(), last);
-      const ref = n(x.CRefPrice);
+      // 開頁第一幀：snapshot/LIVE 還沒到、只有 MIS 推流時，x 沒有 CRefPrice
+      // （MIS_QNAME 不帶平盤），漲跌會先顯示「0（—%）」等幾秒才補正（2026-12-18 回報）。
+      // 先用同盤別最後一次成功的平盤補位（cachedRefPx 自帶交易日＋10 小時兩道 guard）。
+      const refReal = n(x.CRefPrice);
+      let ref = refReal;
+      if (ref == null) ref = cachedRefPx();
+      if (refReal != null) saveRefPx(refReal, String(x.CDate || ""));
       let openPx = so ? so.o : null;
       let highPx = so ? so.h : null;
       let lowPx = so ? so.l : null;
@@ -1926,7 +1932,7 @@
           `<div class="sumtxt">` +
           `股價 <b>${fmt(last, 0)}</b> <span class="${cls(diff)}">${arrow(diff)} ${fmt(diff, 0)}(${fmt(rate, 2)}%)</span>` +
           `　總口數 ${fmt(x.CTotalVolume)}<br>` +
-          `昨 ${fmtPlain(x.CRefPrice)}　開 ${fmtPlain(openPx)}　高 <span class="up">${fmtPlain(highPx)}</span>　低 <span class="dn">${fmtPlain(lowPx)}</span>` +
+          `昨 ${fmtPlain(ref)}　開 ${fmtPlain(openPx)}　高 <span class="up">${fmtPlain(highPx)}</span>　低 <span class="dn">${fmtPlain(lowPx)}</span>` +
           `</div>`;
       }
 
@@ -7720,7 +7726,13 @@
     }
 
     async function load() {
-      await loadHolidays(); // 先載入休市日 SSOT，再判定今日是否交易日
+      // 休市日與快照並行拉：snapshot 是首屏漲跌的資料源，不該排在 holidays 後面
+      // （2026-12-18：開頁那幾秒漲跌是空的，序列 await 就是其中一段）。
+      const holidaysP = loadHolidays();
+      const snapP = gh("data/snapshot.json")
+        .then(function (r) { return r && r.ok ? r.json() : null; })
+        .catch(function () { return null; });
+      await holidaysP; // 休市日 SSOT 先確定，後面 marketOpen() 才可信
       // 休市資料是靜態的：開頁這一次已經由 load() 拉 Worker，pollLive 不必同時再打一次
       if (!marketOpen()) window.__txfClosedPollAt = Date.now();
 
@@ -7734,14 +7746,17 @@
       }
 
       // 分拆載入：任一來源失敗不擋整頁；Worker 成功就能更新五檔
-      let s = null;
+      let s = await snapP;
+      // 首屏優先：snapshot 一到就先畫漲跌與五檔，不排到 history-night／history-day
+      // 大檔後面（2026-12-18：首次訪客要 2 秒才有漲跌，就是卡在這段）。
+      if (s && !live && !snap) {
+        snap = applyStoredBooks(s);
+        if (s.fetchedAt) healIfStale(s.fetchedAt, "load-snapshot-early");
+        render();
+      }
       let hn = [];
       let hd = [];
       let liveRows = null;
-      try {
-        const r = await gh("data/snapshot.json");
-        if (r && r.ok) s = await r.json();
-      } catch (e) {}
       try {
         const r = await gh("data/history-night.json");
         if (r && r.ok) hn = await r.json();
@@ -8472,7 +8487,7 @@
     })();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.60";
+        const VER = "4.61";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
