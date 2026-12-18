@@ -1720,9 +1720,9 @@
     // 平盤基準快取：開頁瞬間 snapshot 還沒到時，用同盤別最後一次成功的 CRefPrice 補位。
     // 絕不用「開盤價」當平盤（2026-10-29：開頁那一瞬間，盤下全被塗成紅色）。
     const REFPX_KEY = "txfRefPx.v1";
-    function cachedRefPx() {
+    function cachedRefPx(skArg) {
       try {
-        const sk = sessKey();
+        const sk = skArg || sessKey();
         const all = JSON.parse(localStorage.getItem(REFPX_KEY) || "{}");
         const it = all && all[sk];
         if (!it || it.ref == null || !it.ts) return null;
@@ -1731,20 +1731,24 @@
         // 不再接受「昨天曆日」——那會把前一交易日的 CRefPrice 當成今天的平盤。
         const wantDay = String(tradingDayKey()).replace(/-/g, "");
         if (!it.date || String(it.date) !== wantDay) return null;
-        return Number(it.ref);
+        // localStorage 殘值可能是垃圾：只回有限數值，否則 NaN 會流進 last - ref
+        const v = Number(it.ref);
+        return Number.isFinite(v) ? v : null;
       } catch (e) { return null; }
     }
-    function saveRefPx(ref, date) {
+    function saveRefPx(ref, date, skArg) {
       try {
         if (ref == null) return;
+        // 只認當前交易日的平盤：較早的 snapshot 幀或空 CDate 不准覆寫既有快取
+        const d = String(date || "");
+        if (!d || d !== String(tradingDayKey()).replace(/-/g, "")) return;
         // draw() 被 MIS 推流拉到 4 次/秒；先便宜地節流，再談 localStorage 讀寫
         const _nowRp = Date.now();
         if (_nowRp - (window.__refPxAt || 0) < 5000) return;
         window.__refPxAt = _nowRp;
-        const sk = sessKey();
+        const sk = skArg || sessKey();
         const all = JSON.parse(localStorage.getItem(REFPX_KEY) || "{}");
         const cur = all && all[sk];
-        const d = String(date || "");
         const now = Date.now();
         if (cur && Number(cur.ref) === Number(ref) && String(cur.date || "") === d) {
           // 同值也要續期：ts 代表「最後一次確認」，不是「第一次寫入」。
@@ -1890,13 +1894,14 @@
       const bookSrc = resolveBook(x, sessKey(), last);
       // 開頁第一幀：snapshot/LIVE 還沒到、只有 MIS 推流時，x 沒有 CRefPrice
       // （MIS_QNAME 不帶平盤），漲跌會先顯示「0（—%）」等幾秒才補正（2026-12-18 回報）。
-      // 先用同盤別最後一次成功的平盤補位（cachedRefPx 自帶交易日＋10 小時兩道 guard）。
-      // 槽位 sessKey() 與 x 同盤別：session 全檔只有三處賦值（初值、setSession、liveSess 回填），
-      // 無複合賦值／解構，值必為 day／night，所以 sessKey() 的 liveSess() fallback 走不到。
+      // 先用「同盤別」最後一次成功的平盤補位（cachedRefPx 自帶交易日＋10 小時兩道 guard）。
+      // 盤別要跟 q() 一致：休市時 q() 讀 snap[liveSess()]，sessKey() 回的卻是 session
+      // （初值 night 尚未校正），兩者可能不同 → 明確傳入 x 所屬盤別，避免寫錯槽。
+      const refSk = marketOpen() ? session : liveSess();
       const refReal = n(x.CRefPrice);
       let ref = refReal;
-      if (ref == null) ref = cachedRefPx();
-      if (refReal != null) saveRefPx(refReal, String(x.CDate || ""));
+      if (ref == null) ref = cachedRefPx(refSk);
+      if (refReal != null) saveRefPx(refReal, String(x.CDate || ""), refSk);
       let openPx = so ? so.o : null;
       let highPx = so ? so.h : null;
       let lowPx = so ? so.l : null;
@@ -7738,6 +7743,18 @@
       // 休市資料是靜態的：開頁這一次已經由 load() 拉 Worker，pollLive 不必同時再打一次
       if (!marketOpen()) window.__txfClosedPollAt = Date.now();
 
+      // 分拆載入：任一來源失敗不擋整頁；Worker 成功就能更新五檔
+      let s = await snapP;
+      // 首屏優先：snapshot 一到就先畫漲跌與五檔，不等富台換算、也不等
+      // history-night／history-day 大檔（2026-12-18：首次訪客要 2 秒才有漲跌）。
+      // 不用 !snap 判斷：applyMisOverlay 在 MIS 先到時會造空殼 snap={day:{},night:{}}，
+      // 用 !snap 會被繞過（顧問審查 P1-1）；MIS 新鮮價由 render 開頭的 overlay 再疊回。
+      if (s && !live) {
+        snap = applyStoredBooks(s);
+        if (s.fetchedAt) healIfStale(s.fetchedAt, "load-snapshot-early");
+        render();
+      }
+
       // 當日模擬只在國定假日啟用；多日歷史則不論今天是否休市都可讀富台存檔。
       if (isTwnSimWindow()) {
         try {
@@ -7745,16 +7762,6 @@
         } catch (_) {}
       } else if (daySpan >= 2) {
         await fetchTwnForMulti();
-      }
-
-      // 分拆載入：任一來源失敗不擋整頁；Worker 成功就能更新五檔
-      let s = await snapP;
-      // 首屏優先：snapshot 一到就先畫漲跌與五檔，不排到 history-night／history-day
-      // 大檔後面（2026-12-18：首次訪客要 2 秒才有漲跌，就是卡在這段）。
-      if (s && !live && !snap) {
-        snap = applyStoredBooks(s);
-        if (s.fetchedAt) healIfStale(s.fetchedAt, "load-snapshot-early");
-        render();
       }
       let hn = [];
       let hd = [];
