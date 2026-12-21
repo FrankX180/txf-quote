@@ -897,31 +897,40 @@
     }
     // 2026-12-21：斷網時 no-cache 回源失敗 → 退回瀏覽器快取那一份（最多 5 分鐘舊），
     // 並把失敗狀態記下來給表格示警；離線期間每 60 秒自動再試，訊號回來由 online 事件先補一次。
+    let uncoverInflight = false;
     async function loadUncover() {
-      let u = null;
+      if (uncoverInflight) return; // 單飛：多個呼叫源（輪詢／visibilitychange／online）不並發、不一次燒完重試次數
+      uncoverInflight = true;
       try {
-        u = await gh("data/uncovered.json").then((r) => r.json());
-        oiFailStreak = 0;
-      } catch (e) {
+        let u = null;
+        let fromCache = false;
         try {
-          u = await fetch("data/uncovered.json", { cache: "force-cache" }).then((r) => r.json());
-          // 回源失敗、靠瀏覽器快取撐著：這份可能仍舊，仍要排 60 秒後重試（上限 5 次）
-          oiFailStreak += 1;
-        } catch (e2) {
-          oiFailStreak += 1;
-          uncoverMeta = { ok: false, at: Date.now(), err: "offline" };
+          u = await gh("data/uncovered.json").then((r) => r.json());
+          oiFailStreak = 0;
+        } catch (e) {
+          try {
+            u = await fetch("data/uncovered.json", { cache: "force-cache" }).then((r) => r.json());
+            // 回源失敗、靠瀏覽器快取撐著：這份可能仍舊，仍要排 60 秒後重試（上限 5 次）
+            fromCache = true;
+            oiFailStreak += 1;
+          } catch (e2) {
+            oiFailStreak += 1;
+            uncoverMeta = { ok: false, at: Date.now(), err: "offline" };
+          }
         }
-      }
-      if (u) {
-        uncover = u;
-        cacheUncover(uncover);
-        uncoverMeta = { ok: true, at: Date.now(), err: "" };
-      } else if (!(uncover.history && uncover.history.length)) {
-        uncover = { inst: [], top: [], date: "", today: null, history: [] };
-      }
-      renderOi();
-      if (oiFailStreak > 0 && oiFailStreak <= 5 && !oiRetryTimer) {
-        oiRetryTimer = setTimeout(() => { oiRetryTimer = null; loadUncover(); }, 60000);
+        if (u) {
+          uncover = u;
+          cacheUncover(uncover);
+          uncoverMeta = { ok: !fromCache, at: Date.now(), err: fromCache ? "cache" : "" };
+        } else if (!(uncover.history && uncover.history.length)) {
+          uncover = { inst: [], top: [], date: "", today: null, history: [] };
+        }
+        renderOi();
+        if (oiFailStreak > 0 && oiFailStreak <= 5 && !oiRetryTimer) {
+          oiRetryTimer = setTimeout(() => { oiRetryTimer = null; loadUncover(); }, 60000);
+        }
+      } finally {
+        uncoverInflight = false;
       }
     }
     let mtxRetailByDate = {};
@@ -2591,14 +2600,22 @@
       }
       return "";
     }
+    // 台北時間（不依賴裝置時區；出國時判斷仍正確）
+    function twNow() {
+      const t = new Date(Date.now() + 8 * 3600 * 1000);
+      return new Date(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate(), t.getUTCHours(), t.getUTCMinutes());
+    }
     function oiStaleNote() {
       const d8 = oiDataDate8();
       if (!d8) return "";
       const mmdd = d8.slice(4, 6) + "/" + d8.slice(6, 8);
-      if (uncoverMeta && uncoverMeta.ok === false) {
-        return "⚠ 連線失敗：目前顯示 " + mmdd + " 抓到的舊資料，恢復連線會自動更新";
+      if (uncoverMeta && uncoverMeta.err === "offline") {
+        return "⚠ 連線失敗：目前顯示 " + mmdd + " 抓到的資料，恢復連線會自動更新";
       }
-      const now = new Date();
+      if (uncoverMeta && uncoverMeta.err === "cache") {
+        return "⚠ 連線不穩：目前顯示 " + mmdd + " 的資料，恢復後自動更新";
+      }
+      const now = twNow();
       const today8 = "" + now.getFullYear() + String(now.getMonth() + 1).padStart(2, "0") + String(now.getDate()).padStart(2, "0");
       if (d8 === today8) return "";
       // 只在「今天該有資料卻沒有」時示警：
@@ -2607,7 +2624,8 @@
       const hm = now.getHours() * 100 + now.getMinutes();
       const want = hm >= 1530 ? today8 : prevBizDate8(now);
       if (!want || d8 >= want) return "";
-      return "⚠ 資料日 " + mmdd + "（今日尚未更新）";
+      if (want === today8) return "⚠ 資料日 " + mmdd + "（今日尚未更新）";
+      return "⚠ 資料日 " + mmdd + "（應為 " + want.slice(4, 6) + "/" + want.slice(6, 8) + "，尚未更新）";
     }
     function syncOiStaleBar() {
       const el = $("oi-stale");
@@ -8580,7 +8598,7 @@
     })();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.65";
+        const VER = "4.66";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
