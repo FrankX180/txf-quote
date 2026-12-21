@@ -109,6 +109,13 @@
     .oi-tab.on { background: #b91c1c; color: #fff; }
     .oi-panel { display: none; }
     .oi-panel.on { display: block; }
+    /* 2026-12-21：弱網／離線時資料可能是上次成功抓到的舊快取，表格上方明示資料日，不准靜默 */
+    .oi-stale {
+      margin: 0 0 6px; padding: 4px 8px; border-radius: 4px;
+      background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca;
+      font-size: 12px; font-weight: 700; line-height: 1.4;
+    }
+    .oi-stale[hidden] { display: none; }
     .oi .muted { color: #9ca3af; font-weight: 500; font-size: 14px; }
     .oi .note { margin: 6px 0 0; color: #6b7280; font-size: 12.5px; line-height: 1.55; }
     .oi td.oi-close-px {
@@ -819,6 +826,7 @@
               </div>
             </div>
           </div>
+          <div class="oi-stale" id="oi-stale" hidden></div>
           <div class="oi-panel on" id="oi-oi"></div>
           <div class="oi-panel" id="oi-big"></div>
         </div>
@@ -860,6 +868,9 @@
     })();
     let dailyPack = { night: [], day: [], daily: [], week: [], month: [] };
     let uncover = { inst: [], top: [], date: "", today: null, history: [] };
+    let uncoverMeta = { ok: true, at: 0, err: "" }; // 最近一次抓取結果（畫面 stale 提示用）
+    let oiFailStreak = 0;
+    let oiRetryTimer = null;
     const UNC_CACHE_KEY = "txfUncoverCache";
     function cacheUncover(u) {
       try {
@@ -884,17 +895,33 @@
       } catch (e) {}
       return null;
     }
+    // 2026-12-21：斷網時 no-cache 回源失敗 → 退回瀏覽器快取那一份（最多 5 分鐘舊），
+    // 並把失敗狀態記下來給表格示警；離線期間每 60 秒自動再試，訊號回來由 online 事件先補一次。
     async function loadUncover() {
+      let u = null;
       try {
-        const u = await gh("data/uncovered.json").then((r) => r.json());
-        uncover = u || uncover;
-        cacheUncover(uncover);
+        u = await gh("data/uncovered.json").then((r) => r.json());
+        oiFailStreak = 0;
       } catch (e) {
-        if (!(uncover.history && uncover.history.length)) {
-          uncover = { inst: [], top: [], date: "", today: null, history: [] };
+        try {
+          u = await fetch("data/uncovered.json", { cache: "force-cache" }).then((r) => r.json());
+          oiFailStreak = 0;
+        } catch (e2) {
+          oiFailStreak += 1;
+          uncoverMeta = { ok: false, at: Date.now(), err: "offline" };
         }
       }
+      if (u) {
+        uncover = u;
+        cacheUncover(uncover);
+        uncoverMeta = { ok: true, at: Date.now(), err: "" };
+      } else if (!(uncover.history && uncover.history.length)) {
+        uncover = { inst: [], top: [], date: "", today: null, history: [] };
+      }
       renderOi();
+      if (oiFailStreak > 0 && oiFailStreak <= 5 && !oiRetryTimer) {
+        oiRetryTimer = setTimeout(() => { oiRetryTimer = null; loadUncover(); }, 60000);
+      }
     }
     let mtxRetailByDate = {};
     let kMtxPane = null;
@@ -2544,10 +2571,48 @@
           : Number(h.foreign || 0) + Number(h.trust || 0) + Number(h.dealer || 0)),
       ];
     }
+    // 2026-12-21 老公指正：弱網／離線時畫面停在 localStorage 舊快取（例：週五 12/18 的資料），
+    // 看起來卻像當日 —— 表格上方明示資料日與連線狀態，恢復連線自動更新。
+    function oiDataDate8() {
+      const u = uncover || {};
+      const d = String((u.today && u.today.date) || u.date || "").replace(/\D/g, "");
+      return d.length === 8 ? d : "";
+    }
+    function oiStaleNote() {
+      const d8 = oiDataDate8();
+      if (!d8) return "";
+      const mmdd = d8.slice(4, 6) + "/" + d8.slice(6, 8);
+      if (uncoverMeta && uncoverMeta.ok === false) {
+        return "⚠ 連線失敗：目前顯示 " + mmdd + " 抓到的舊資料，恢復連線會自動更新";
+      }
+      const now = new Date();
+      const today8 = "" + now.getFullYear() + String(now.getMonth() + 1).padStart(2, "0") + String(now.getDate()).padStart(2, "0");
+      if (d8 === today8) return "";
+      const hm = now.getHours() * 100 + now.getMinutes();
+      const biz = isBizDay(now);
+      const diff = Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
+        - Date.UTC(+d8.slice(0, 4), +d8.slice(4, 6) - 1, +d8.slice(6, 8))) / 86400000);
+      if (biz && hm >= 1500 && diff >= 1) return "⚠ 資料日 " + mmdd + "（今日尚未更新）";
+      if (biz && diff >= 3) return "⚠ 資料日 " + mmdd + "（落後 " + diff + " 天）";
+      return "";
+    }
+    function syncOiStaleBar() {
+      const el = $("oi-stale");
+      if (!el) return;
+      const msg = oiStaleNote();
+      if (msg) {
+        if (el.textContent !== msg) el.textContent = msg;
+        el.hidden = false;
+      } else if (!el.hidden) {
+        el.textContent = "";
+        el.hidden = true;
+      }
+    }
     function renderOi() {
       const oiEl = $("oi-oi");
       const bigEl = $("oi-big");
       if (!oiEl || !bigEl) return;
+      syncOiStaleBar();
       const hist = uncover.history || [];
       const today = uncover.today || {};
       const todayVix = today.vix;
@@ -8411,6 +8476,12 @@
         if (typeof loadUncover === "function") loadUncover();
       } else stopPoll();
     });
+    // 2026-12-21：手機訊號恢復（online）立刻補抓，不必等 5 分鐘輪詢
+    window.addEventListener("online", () => {
+      oiFailStreak = 0;
+      if (oiRetryTimer) { clearTimeout(oiRetryTimer); oiRetryTimer = null; }
+      if (typeof loadUncover === "function") loadUncover();
+    });
 
     // 寬螢幕：右欄（法人未平倉）高度對齊左欄（報價卡＋走勢圖卡），避免右欄下方大空白
     function syncOiHeight() {
@@ -8496,7 +8567,7 @@
     })();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.62";
+        const VER = "4.63";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
