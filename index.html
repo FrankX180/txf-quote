@@ -905,7 +905,8 @@
       } catch (e) {
         try {
           u = await fetch("data/uncovered.json", { cache: "force-cache" }).then((r) => r.json());
-          oiFailStreak = 0;
+          // 回源失敗、靠瀏覽器快取撐著：這份可能仍舊，仍要排 60 秒後重試（上限 5 次）
+          oiFailStreak += 1;
         } catch (e2) {
           oiFailStreak += 1;
           uncoverMeta = { ok: false, at: Date.now(), err: "offline" };
@@ -8567,7 +8568,7 @@
     })();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.63";
+        const VER = "4.64";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
