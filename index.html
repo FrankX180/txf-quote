@@ -2579,6 +2579,18 @@
       const d = String((u.today && u.today.date) || u.date || "").replace(/\D/g, "");
       return d.length === 8 ? d : "";
     }
+    // 往前找最近一個營業日（YYYYMMDD）：凌晨與盤中「該有」的資料日就是它
+    function prevBizDate8(from) {
+      const d = new Date(from.getTime());
+      d.setDate(d.getDate() - 1);
+      for (let i = 0; i < 10; i++) {
+        if (isBizDay(d)) {
+          return "" + d.getFullYear() + String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0");
+        }
+        d.setDate(d.getDate() - 1);
+      }
+      return "";
+    }
     function oiStaleNote() {
       const d8 = oiDataDate8();
       if (!d8) return "";
@@ -2589,13 +2601,13 @@
       const now = new Date();
       const today8 = "" + now.getFullYear() + String(now.getMonth() + 1).padStart(2, "0") + String(now.getDate()).padStart(2, "0");
       if (d8 === today8) return "";
+      // 只在「今天該有資料卻沒有」時示警：
+      //   15:30 後（期交所 15:2x 上架）應為今日；其餘時段（含凌晨屬前一營業日夜盤、盤中尚未公布）應為前一營業日
+      if (!isBizDay(now)) return "";
       const hm = now.getHours() * 100 + now.getMinutes();
-      const biz = isBizDay(now);
-      const diff = Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
-        - Date.UTC(+d8.slice(0, 4), +d8.slice(4, 6) - 1, +d8.slice(6, 8))) / 86400000);
-      if (biz && hm >= 1500 && diff >= 1) return "⚠ 資料日 " + mmdd + "（今日尚未更新）";
-      if (biz && diff >= 3) return "⚠ 資料日 " + mmdd + "（落後 " + diff + " 天）";
-      return "";
+      const want = hm >= 1530 ? today8 : prevBizDate8(now);
+      if (!want || d8 >= want) return "";
+      return "⚠ 資料日 " + mmdd + "（今日尚未更新）";
     }
     function syncOiStaleBar() {
       const el = $("oi-stale");
@@ -8568,7 +8580,7 @@
     })();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.64";
+        const VER = "4.65";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
