@@ -1,35 +1,35 @@
 {
- "fetchedAt": "2026-12-22 10:19:38",
+ "fetchedAt": "2026-12-22 10:30:24",
  "source": "TAIFEX MIS ws",
  "day": {
   "sym": "TXFA7-F",
   "f": {
-   "CAskPrice5": "39578.00",
-   "CBidSize1": "1",
-   "CAskSize1": "2",
+   "CAskPrice5": "39449.00",
+   "CBidSize1": "2",
+   "CAskSize1": "3",
    "CBidSize2": "2",
-   "CAskSize2": "1",
-   "CBidSize3": "1",
-   "CAskSize3": "3",
-   "CBidSize4": "1",
+   "CAskSize2": "2",
+   "CBidSize3": "4",
+   "CAskSize3": "4",
+   "CBidSize4": "6",
    "CAskSize4": "3",
-   "CBidSize5": "3",
-   "CAskSize5": "2",
-   "CLastPrice": "39574.00",
-   "CTotalVolume": "18462",
-   "CTime": "101934",
+   "CBidSize5": "6",
+   "CAskSize5": "6",
+   "CLastPrice": "39444.00",
+   "CTotalVolume": "20885",
+   "CTime": "103023",
    "CDate": "20261222",
-   "CBidPrice1": "39571.00",
-   "CAskPrice1": "39574.00",
-   "CBidPrice2": "39570.00",
-   "CAskPrice2": "39575.00",
-   "CBidPrice3": "39569.00",
-   "CAskPrice3": "39576.00",
-   "CBidPrice4": "39568.00",
-   "CAskPrice4": "39577.00",
-   "CBidPrice5": "39566.00"
+   "CBidPrice1": "39439.00",
+   "CAskPrice1": "39444.00",
+   "CBidPrice2": "39438.00",
+   "CAskPrice2": "39446.00",
+   "CBidPrice3": "39437.00",
+   "CAskPrice3": "39447.00",
+   "CBidPrice4": "39436.00",
+   "CAskPrice4": "39448.00",
+   "CBidPrice5": "39435.00"
   },
-  "ts": 1797905978366
+  "ts": 1797906624500
  },
  "night": {
   "sym": "TXFA7-M",
@@ -59,6 +59,6 @@
    "CAskPrice4": "39894.00",
    "CBidPrice5": "39811.00"
   },
-  "ts": 1797905978366
+  "ts": 1797906624500
  }
 }
