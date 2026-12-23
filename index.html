@@ -539,6 +539,9 @@
     .live { font-size: 11px; margin-left: 8px; color: #9ca3af; }
     .live.on { color: #16a34a; }
     .live.holiday-twn { color: #d97706; font-weight: 600; }
+    .live.bad { color: #dc2626; font-weight: 600; }
+    .sub.stale { color: #f59e0b; }
+    #staleline { font-size: 12px; font-weight: 600; color: #f59e0b; }
     .twnbasis { display: inline-block; margin-top: 2px; font-size: 11px; color: #9ca3af; font-weight: 400; letter-spacing: 0; }
 .twnage { display: inline-block; margin-left: 4px; padding: 0 4px; border-radius: 3px; font-size: 10px; font-weight: 400; color: #9ca3af; background: rgba(156,163,175,.14); }
 .twnage.stale { color: #f59e0b; background: rgba(245,158,11,.14); }
@@ -710,6 +713,7 @@
             <div class="pxmeta">
               <div class="sub" id="chgline"></div>
               <div class="sub" id="stamp">載入中…</div>
+              <div class="sub" id="staleline" hidden></div>
             </div>
           </div>
         </div>
@@ -1108,6 +1112,37 @@
     const MIS_BOOK_FRESH_MS = 15000;
     let misBookSaveAt = 0;
     let misBookFlush = null;
+    // ── 報價心跳（2026-12-23）──
+    // 期交所推流會無預警整段停掉：12/23 13:42:16 之後 3 分鐘沒有任何 frame
+    // （同期間 GitHub Actions 另一條連線寫出的 data/mis-book.json 也停在 13:42:16 / 37,360），
+    // 而畫面只把徽章換成「快照」，跟休市長得一模一樣 —— 盤中斷料卻看不出來。
+    // 這裡獨立記「最後一次成功套用報價」的時間，盤中超時就在價格下方明講。
+    const FEED_STALL_MS = 30000;
+    let feedOkAt = Date.now(); // 開頁就計時：一開始就斷料的話 30 秒後也會告示
+    let feedSrc = "";   // "mis"（期交所推流）／"worker"（自有雲端備援）
+    function markFeedOk(src) {
+      feedOkAt = Date.now();
+      if (src) feedSrc = src;
+    }
+    function updateStaleness() {
+      const el = $("staleline");
+      if (!el) return;
+      const open = marketOpen();
+      const age = feedOkAt ? Date.now() - feedOkAt : Infinity;
+      const stalled = open && age > FEED_STALL_MS;
+      el.hidden = !stalled;
+      if (stalled) {
+        const dur = age >= 60000 ? Math.round(age / 60000) + " 分鐘" : Math.round(age / 1000) + " 秒";
+        el.textContent = "⚠ 報價停更 " + dur + "（最後成功：" +
+          (feedSrc === "worker" ? "雲端備援" : feedSrc === "mis" ? "期交所推流" : "尚未連上") + "，等待回補）";
+      }
+      if ($("stamp")) $("stamp").className = stalled ? "sub stale" : "sub";
+      if ($("live")) {
+        if (stalled) { $("live").textContent = "中斷"; $("live").className = "live bad"; }
+        else if ($("live").className.indexOf("bad") >= 0) { $("live").className = "live"; }
+      }
+    }
+    try { setInterval(updateStaleness, 1000); } catch (e) {}
     // 還原時逐盤結構驗證；壞值不進記憶體（否則 render 會在 b.f 上拋例外）
     function misBookValid(b, sk) {
       if (!b || typeof b !== "object" || typeof b.ts !== "number") return false;
@@ -1396,6 +1431,7 @@
       };
       misWsOpen = true;
       misLastFrameAt = now;
+      if (sk === sessKindAt(now)) markFeedOk("mis");
       saveMisBook();
       // 走勢／K 棒只讓「當下盤別」驅動，避免收盤後殘值污染
       if (sk === cur) {
@@ -1455,7 +1491,10 @@
       if (!allowPx && !marketOpen()) {
         const curMs = taifexStampMs(snap[sk]);
         const newMs = taifexStampMs(f);
-        allowPx = Number.isFinite(newMs) && n(f.CLastPrice) != null && (!Number.isFinite(curMs) || newMs >= curMs);
+        // 2026-12-23：原本用 >=，同一個時間戳就放行 —— 殘值與現價同秒但不同價時，
+        // 等於讓舊 frame 自我授權壓掉已經更新的價。改為「嚴格較新，或價格本來就一樣」。
+        allowPx = Number.isFinite(newMs) && n(f.CLastPrice) != null &&
+          (!Number.isFinite(curMs) || newMs > curMs || n(f.CLastPrice) === n(snap[sk].CLastPrice));
       }
       // 價／時間：只在新鮮（或休市定案快照）時覆寫。WS 斷線空窗期間絕不用舊 MIS 價蓋掉 Yahoo 的新價
       // （否則價格與書一起變舊，bookStraddles 會因同源而攔不住）。
@@ -1548,6 +1587,7 @@
         obAged: obAged, obStale: obStale, reject: obBookReject,
         bookAgeMs: b ? now - (b.bookTs || b.ts || 0) : null,
         pxAgeMs: b ? now - (b.pxTs || b.ts || 0) : null,
+        feed: { src: feedSrc, ageMs: feedOkAt ? now - feedOkAt : null, stallMs: FEED_STALL_MS },
         book: b && b.f ? {
           sym: b.sym, date: b.date,
           bid1: b.f.CBidPrice1, ask1: b.f.CAskPrice1, last: b.f.CLastPrice,
@@ -7785,8 +7825,10 @@
           const resp = await fetch(LIVE, { cache: "default" });
           const staleHdr = resp.headers.get("X-TXF-Stale") === "1";
           const rows = await resp.json();
-          if (Array.isArray(rows) && rows.length && !staleHdr) {
+          const usable = Array.isArray(rows) && rows.length && !staleHdr;
+          if (usable) {
             applyLive(rows);
+            markFeedOk("worker");
             live = false;
             if ($("live")) {
               if (isTwnSimWindow() && twnData) {
@@ -7798,7 +7840,11 @@
               }
             }
           }
-        } catch (e) {}
+          // 雲端備援也失效（或重播舊價）：改讀伺服器端官方快照 data/mis-book.json。
+          // 不收這段的話，休市就只剩斷流前那一刻的殘值（2026-12-23：13:42:16 的 37,360
+          // 一直掛著，官方收盤 37,391 永遠進不來）。
+          else loadServerBook();
+        } catch (e) { loadServerBook(); }
         return;
       }
       // 探測模式：每 3 分鐘才打一次（颱風／整日無量）
@@ -7813,7 +7859,7 @@
         // Worker 重播 5 分鐘前舊價時會帶 X-TXF-Stale；不看它就等於用舊價補一根新 K
         const staleHdr = resp.headers.get("X-TXF-Stale") === "1";
         const rows = await resp.json();
-        if (Array.isArray(rows) && rows.length && !staleHdr) applyLive(rows);
+        if (Array.isArray(rows) && rows.length && !staleHdr) { applyLive(rows); markFeedOk("worker"); }
         // 約每 30 秒從雲端補齊完整當日分鐘柱（多人共用同一 R2）
         const mark = window.__txfImbCloudAt || 0;
         if (Date.now() - mark > 30000) {
@@ -8602,7 +8648,7 @@
     })();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.67";
+        const VER = "4.68";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
