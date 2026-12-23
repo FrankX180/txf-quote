@@ -1728,7 +1728,8 @@
         rows = all.filter((b) => dateKey(b.date) === dWant);
         // 夜盤一場從 15:00 起算（凌晨 00:00-05:59 屬前一場）。同一個交易日 date 會同時含凌晨段與當晚段，
         // 取 OHLC 時若兩段併進來，K 棒影線會一路拉到凌晨低點（2026-12-23 老公：走勢圖後面那條雜線）
-        if (sk === "night" && rows.length) {
+        // 只在現在正處於夜盤場時才套用本場過濾；日盤時段回看夜盤歷史資料不得過濾（nightWallOpenMs(now) 會落在未來）
+        if (sk === "night" && rows.length && sessKindAt(Date.now()) === "night") {
           const t0s = nightWallOpenMs(Date.now());
           rows = rows.filter((b) => {
             const t = Number(b.timestamp);
@@ -1777,7 +1778,8 @@
         if (all.length && dWant) {
           rows = all.filter((b) => dateKey(b.date) === dWant);
           // 同 sessOHLC：夜盤只算本場（15:00 起），不併入凌晨段
-          if (sk === "night" && rows.length) {
+          // 同 sessOHLC：僅夜盤場進行中才過濾（日盤回看夜盤資料時 nightWallOpenMs 會是未來時間）
+          if (sk === "night" && rows.length && sessKindAt(Date.now()) === "night") {
             const t0s = nightWallOpenMs(Date.now());
             rows = rows.filter((b) => {
               const t = Number(b.timestamp);
@@ -8709,7 +8711,7 @@
     })();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.71";
+        const VER = "4.72";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
