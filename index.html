@@ -362,10 +362,10 @@
     /* 成交明細（2026-12-23 老公指定：五檔下方空白處，最新在上） */
     .ticks { margin-top: 10px; border-top: 1px solid #e5e7eb; padding-top: 6px; }
     .tk-head, .tk-row { display: grid; grid-template-columns: 1fr 1fr 1fr; }
-    .tk-head { color: #6b7280; font-size: 11px; padding: 2px 2px 4px; border-bottom: 1px solid #f1f5f9; }
+    .tk-head { color: #6b7280; font-size: 13px; padding: 2px 2px 4px; border-bottom: 1px solid #f1f5f9; }
     .tk-head span:nth-child(2), .tk-head span:nth-child(3) { text-align: right; }
     .tk-body { max-height: 210px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
-    .tk-row { font-size: 12px; padding: 2px; font-variant-numeric: tabular-nums; }
+    .tk-row { font-size: 14px; padding: 2px; font-variant-numeric: tabular-nums; }
     .tk-row span:nth-child(2), .tk-row span:nth-child(3) { text-align: right; }
     .tk-row.up span:nth-child(2) { color: #d32f2f; }
     .tk-row.dn span:nth-child(2) { color: #1b8a3e; }
@@ -1436,12 +1436,53 @@
     }
     let tickRows = [];
     let tickBaseTot = null, tickLastPx = null, tickSessKey = null;
+    // 成交明細歷史墊底（2026-12-23 老公：不要只有開頁後的資料）
+    // 用本場 1 分 K 回填今天已發生的成交（時間到分、口數用該分鐘量），MIS 逐筆繼續插在最上面
+    let tickSeededFor = null;
+    function renderTicksAll() {
+      const body = $("tkBody");
+      if (!body) return;
+      if (!tickRows.length) { body.innerHTML = '<div class="tk-empty">等待成交…</div>'; return; }
+      let html = "";
+      for (let i = 0; i < Math.min(tickRows.length, 200); i++) {
+        const r = tickRows[i];
+        html += '<div class="tk-row ' + (r.dir || "") + '"><span>' + r.hm + "</span><span>" + fmt(r.px) + "</span><span>" + (r.qty == null ? "—" : fmt(r.qty)) + "</span></div>";
+      }
+      body.innerHTML = html;
+    }
+    function seedTicksFromBars() {
+      const sk = sessKey();
+      if (tickSeededFor === sk) return;
+      const all = minutePack[sk + "_1m"] || [];
+      if (!all.length) return; // 1 分 K 還沒載入，下次 draw 再試
+      const now = new Date();
+      const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 8, 45, 0, 0).getTime();
+      const t0s = sk === "night" ? nightWallOpenMs(Date.now()) : dayStart;
+      const rows = all.filter((b) => {
+        const t = Number(b.timestamp);
+        return Number.isFinite(t) && t >= t0s;
+      });
+      if (!rows.length) return;
+      tickSeededFor = sk;
+      // 已有的逐筆（HH:MM:SS）最舊一筆當切點；分K 只擋「比它更早」的，避免分K 插到逐筆下面
+      const cutoff = tickRows.length ? String(tickRows[tickRows.length - 1].hm).slice(0, 5) : null;
+      const hist = rows.slice(-200).map((b) => ({
+        hm: new Date(Number(b.timestamp)).toTimeString().slice(0, 5),
+        px: n(b.close),
+        qty: n(b.volume),
+        dir: "",
+      })).filter((r) => r.px != null && (!cutoff || r.hm < cutoff)).reverse(); // 最新在上
+      tickRows = tickRows.slice().concat(hist);
+      if (tickRows.length > 400) tickRows.length = 400;
+      renderTicksAll();
+    }
     function collectTick(f, now, skIn) {
       if (!f) return;
       const body = $("tkBody");
       const sk = skIn || sessKey();
       if (tickSessKey !== sk) {
         tickSessKey = sk; tickRows = []; tickBaseTot = null; tickLastPx = null;
+        tickSeededFor = null; // 讓明細歷史（1 分 K 垫底）重新填一次
         if (body) body.innerHTML = '<div class="tk-empty">等待成交…</div>';
       }
       const px = n(f.CLastPrice);
@@ -1466,14 +1507,14 @@
       const dir = tickLastPx == null ? "" : px > tickLastPx ? "up" : px < tickLastPx ? "dn" : "";
       tickLastPx = px;
       tickRows.unshift({ hm: hm, px: px, qty: qty, dir: dir });
-      if (tickRows.length > 60) tickRows.length = 60;
+      if (tickRows.length > 400) tickRows.length = 400;
       if (!body) return;
       if (body.firstElementChild && body.firstElementChild.classList.contains("tk-empty")) body.innerHTML = "";
       const row = document.createElement("div");
       row.className = "tk-row " + dir;
       row.innerHTML = "<span>" + hm + "</span><span>" + fmt(px) + "</span><span>" + (qty == null ? "—" : fmt(qty)) + "</span>";
       body.insertBefore(row, body.firstChild);
-      while (body.children.length > 40) body.removeChild(body.lastChild);
+      while (body.children.length > 200) body.removeChild(body.lastChild);
     }
     function misOnQuote(vals, sym) {
       const cur = sessKindAt(Date.now());
@@ -5331,6 +5372,7 @@
       return kExpandH;
     }
     function syncSideLayout() {
+      try { seedTicksFromBars(); } catch (e) {}
       const side = document.querySelector(".board .side");
       const kh = $("khost");
       const kOn = chartMode === "k";
@@ -6042,13 +6084,9 @@
       const cl = soBar && soBar.c != null ? soBar.c : n(qx && qx.CLastPrice);
       // 休市不畫右側當日 K 棒（多日時它是台指舊收盤，會與富台走勢斷層）
       if (!twnSim && !isTaiwanHolidayNow() && [o, barH, barL, cl].every((v) => v != null)) {
-        // 位置＝「現在時間」與「最後一根資料」取較右者再貼 16px：
-        // 資料延遲時不會把 K 棒畫在過去的位置；收盤後 now 超過 t1 由右界 clamp 接手
-        const lastPtX = pts.length ? xAtI(pts.length - 1, pts[pts.length - 1].time) : padL;
-        const nowX = padL + ((Date.now() - t0) / Math.max(1, t1 - t0)) * cw;
-        // 多日模式用段間拼接座標，now 的線性換算不適用，只跟最後一根
-        const anchorX = multi ? lastPtX : Math.max(nowX, lastPtX);
-        const mid = Math.round(Math.min(w - padR + 6, anchorX + 16)) + 0.5;
+        // 固定在圖區最右端（老公 2026-12-23 晚：貼在走勢末端會讓人以為 K 棒位置跑掉）
+        // 影線髒的問題已在 sessOHLC 過濾尖刺時修掉，不必再靠移位避開
+        const mid = Math.round(w - 14) + 0.5;
         const yH = yAt(barH), yL = yAt(barL);
         const yTop = yAt(Math.max(o, cl));
         const yBot = yAt(Math.min(o, cl));
@@ -8784,7 +8822,7 @@
     })();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.76";
+        const VER = "4.77";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
