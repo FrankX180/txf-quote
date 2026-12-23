@@ -8843,7 +8843,7 @@
     })();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.80";
+        const VER = "4.81";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
@@ -8965,7 +8965,9 @@
         const st = side && side.querySelector(".side-top");
         const body = $("tkBody");
         if (!side || !st || !body) return;
-        if (!side.classList.contains("tksplit")) { body.style.maxHeight = ""; return; }
+        // 只看 class 不夠：三欄（.b3）會把 .tksplit 壓回 display:block，此時不能套用並排高度
+        const isSplit = side.classList.contains("tksplit") && getComputedStyle(side).display === "grid";
+        if (!isSplit) { body.style.maxHeight = ""; return; }
         const head = body.previousElementSibling;
         const headH = head && head.classList.contains("tk-head") ? head.offsetHeight : 24;
         // 對齊整行，不要切出半行
