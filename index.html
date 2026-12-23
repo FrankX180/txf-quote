@@ -1125,9 +1125,20 @@
       if (src) feedSrc = src;
     }
     // 分頁在背景時前端本來就停掉輪詢與推流（pollLive 首行早退），那不是斷料，不告示。
+    // 收盤瞬間也是：`marketOpen()` 日盤到 13:45:59、夜盤到 05:09 都還回 true，
+    // 但期交所推流在 13:45／05:00 就正常停 —— 不給緩衝的話，每天 05:00 會亮約 9 分鐘假警報。
+    function feedQuietWindow() {
+      const d = new Date();
+      const hm = d.getHours() * 100 + d.getMinutes();
+      if (hm >= 1345 && hm < 1348) return true; // 日盤收盤後 3 分鐘
+      if (hm >= 500 && hm < 510) return true;   // 夜盤收盤後（marketOpen 到 05:09 仍為真）
+      if (hm >= 1458 && hm < 1501) return true; // 夜盤開盤前後（14:58 起算盤中，但成交 15:00 才開始）
+      return false;
+    }
     function feedStalled() {
       if (!marketOpen()) return false;
       if (typeof document !== "undefined" && document.visibilityState !== "visible") return false;
+      if (feedQuietWindow()) return false;
       return Date.now() - feedOkAt > FEED_STALL_MS;
     }
     function feedAgeMs() { return Math.max(0, Date.now() - feedOkAt); }
@@ -8665,7 +8676,7 @@
     })();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.69";
+        const VER = "4.70";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
