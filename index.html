@@ -383,8 +383,8 @@
     .tk-toggle.on { color: #fff; background: #b91c1c; border-color: #b91c1c; }
     /* 並排版：五檔左、明細右（三欄版面時不生效，因為五檔欄只有 252px） */
     .side.tksplit { display: grid; grid-template-columns: minmax(0, 1fr) 236px; column-gap: 10px; align-items: start; }
-    .side.tksplit .ticks { margin-top: 0; border-top: 0; padding-top: 0; }
-    .side.tksplit .tk-body { max-height: 320px; }
+    .side.tksplit .ticks { margin-top: 0; border-top: 0; padding-top: 0; display: flex; flex-direction: column; }
+    .side.tksplit .tk-body { flex: 1 1 auto; min-height: 0; max-height: 320px; }
     .board .grid.b3 .side.tksplit { display: block; }
     .board .grid.b3 .side.tksplit .ticks { margin-top: 10px; border-top: 1px solid #e5e7eb; padding-top: 6px; }
     .board .grid.b3 .side.tksplit .tk-body { max-height: 118px; }
@@ -8843,7 +8843,7 @@
     })();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.79";
+        const VER = "4.80";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
@@ -8959,9 +8959,26 @@
           if (chartMode === "line") { try { draw(); } catch (e) {} }
         }
       }
+      function syncTickSplitHeight() {
+        // 並排時明細高度跟著五檔區跑（老公 2026-12-23：兩側剛好貼合，不要一邊空白）
+        const side = document.querySelector(".board .side");
+        const st = side && side.querySelector(".side-top");
+        const body = $("tkBody");
+        if (!side || !st || !body) return;
+        if (!side.classList.contains("tksplit")) { body.style.maxHeight = ""; return; }
+        const head = body.previousElementSibling;
+        const headH = head && head.classList.contains("tk-head") ? head.offsetHeight : 24;
+        // 對齊整行，不要切出半行
+        const first = body.firstElementChild;
+        const rh = first && first.offsetHeight ? first.offsetHeight : 22;
+        const avail = Math.round(st.offsetHeight) - headH - 2;
+        const h = Math.max(rh * 4, Math.floor(avail / rh) * rh);
+        body.style.maxHeight = h + "px";
+      }
       function relayout() {
         measure();
         try { syncBoardCols(); } catch (e) {}
+        try { syncTickSplitHeight(); } catch (e) {}
         try { if (miniChart && miniChart.resize) miniChart.resize(); } catch (e) {}
         try { miniFit36(); } catch (e) {}
         try { if (kchart && kchart.resize) kchart.resize(); } catch (e) {}
