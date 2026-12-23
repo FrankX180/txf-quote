@@ -1368,7 +1368,7 @@
         scheduleMisRetry();
       }, 4000);
       // 只清逾時；重試計數等收到第一筆報價才歸零，避免「連上即斷」被 300ms 狂重連
-      ws.onopen = function () { clearTimeout(connTimer); startMisWatchdog(ws); };
+      ws.onopen = function () { clearTimeout(connTimer); startMisWatchdog(ws); tickBaseTot = null; };
       ws.onmessage = function (ev) {
         const d = ev.data;
         if (d === "o") {
@@ -1470,6 +1470,8 @@
     function seedTicksFromBars() {
       const sk = sessKey();
       if (tickSeededFor === sk) return;
+      // 檢視盤不是當下即時盤（使用者切到另一盤看歷史）→ 不把別盤的歷史混進明細
+      if (sk !== sessKindAt(Date.now())) return;
       const all = minutePack[sk + "_1m"] || [];
       if (!all.length) return; // 1 分 K 還沒載入，下次 draw 再試
       const now = new Date();
@@ -1480,15 +1482,17 @@
         return Number.isFinite(t) && t >= t0s;
       });
       if (!rows.length) return;
-      tickSeededFor = sk;
-      // 已有的逐筆（HH:MM:SS）最舊一筆當切點；分K 只擋「比它更早」的，避免分K 插到逐筆下面
-      const cutoff = tickRows.length ? String(tickRows[tickRows.length - 1].hm).slice(0, 5) : null;
+      // 已有逐筆的最舊時間戳當切點（用毫秒比，避免跨午夜字串比較失效）
+      const cutoffTs = tickRows.length ? Number(tickRows[tickRows.length - 1].ts) : NaN;
       const hist = rows.slice(-200).map((b) => ({
         hm: new Date(Number(b.timestamp)).toTimeString().slice(0, 5),
         px: n(b.close),
         qty: n(b.volume),
         dir: "",
-      })).filter((r) => r.px != null && (!cutoff || r.hm < cutoff)).reverse(); // 最新在上
+        ts: Number(b.timestamp),
+      })).filter((r) => r.px != null && (!Number.isFinite(cutoffTs) || r.ts < cutoffTs)).reverse(); // 最新在上
+      if (!hist.length) return; // 沒有可回填的就不標記完成，等下一輪
+      tickSeededFor = sk;
       tickRows = tickRows.slice().concat(hist);
       if (tickRows.length > 400) tickRows.length = 400;
       renderTicksAll();
@@ -1523,7 +1527,7 @@
       }
       const dir = tickLastPx == null ? "" : px > tickLastPx ? "up" : px < tickLastPx ? "dn" : "";
       tickLastPx = px;
-      tickRows.unshift({ hm: hm, px: px, qty: qty, dir: dir });
+      tickRows.unshift({ hm: hm, px: px, qty: qty, dir: dir, ts: now });
       if (tickRows.length > 400) tickRows.length = 400;
       if (!body) return;
       if (body.firstElementChild && body.firstElementChild.classList.contains("tk-empty")) body.innerHTML = "";
@@ -8839,7 +8843,7 @@
     })();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.78";
+        const VER = "4.79";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
