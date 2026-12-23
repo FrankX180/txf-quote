@@ -697,7 +697,13 @@
       box-shadow: 0 0 0 1px rgba(255,255,255,.75);
     }
     .sub-handle:hover::before, .sub-handle.dragging::before { background: #b91c1c; }
-  </style>
+    /* 寬螢幕：走勢／K 線在左、買賣五檔在右（老公 2026-12-23 平板橫向一屏塞完，不用往下滑） */
+  @media (min-width: 900px) {
+    .board .grid { display: grid; grid-template-columns: minmax(0, 1fr) 252px; column-gap: 10px; align-items: start; }
+    .board .grid > .side { margin-top: 0; }
+    .board .grid > .k-span { grid-column: 1 / -1; }
+  }
+</style>
 </head>
 <body>
   <div class="wrap">
@@ -1720,6 +1726,15 @@
         : (all.length ? dateKey(all[all.length - 1].date) : "") || tradingDayKey();
       if (all.length && dWant) {
         rows = all.filter((b) => dateKey(b.date) === dWant);
+        // 夜盤一場從 15:00 起算（凌晨 00:00-05:59 屬前一場）。同一個交易日 date 會同時含凌晨段與當晚段，
+        // 取 OHLC 時若兩段併進來，K 棒影線會一路拉到凌晨低點（2026-12-23 老公：走勢圖後面那條雜線）
+        if (sk === "night" && rows.length) {
+          const t0s = nightWallOpenMs(Date.now());
+          rows = rows.filter((b) => {
+            const t = Number(b.timestamp);
+            return !Number.isFinite(t) || t >= t0s;
+          });
+        }
       }
       let o = null, h = -Infinity, l = Infinity, c = null;
       if (rows.length) {
@@ -1761,6 +1776,14 @@
           : (all.length ? dateKey(all[all.length - 1].date) : "") || tradingDayKey();
         if (all.length && dWant) {
           rows = all.filter((b) => dateKey(b.date) === dWant);
+          // 同 sessOHLC：夜盤只算本場（15:00 起），不併入凌晨段
+          if (sk === "night" && rows.length) {
+            const t0s = nightWallOpenMs(Date.now());
+            rows = rows.filter((b) => {
+              const t = Number(b.timestamp);
+              return !Number.isFinite(t) || t >= t0s;
+            });
+          }
         }
         let o = null, h = -Infinity, l = Infinity;
         if (rows.length) {
@@ -5228,7 +5251,11 @@
       const sh = side.offsetHeight || 0;
       const mt = parseFloat(getComputedStyle(side).marginTop) || 0;
       if (wasHidden) side.classList.remove("k-measure");
-      if (ch > 0 && sh > 0) kExpandH = Math.round(ch + mt + sh);
+      if (ch > 0 && sh > 0) {
+        // 寬螢幕五檔與圖同列並排時，卡片高度＝兩者取高，不再相加（2026-12-23 五檔右置）
+        const wide = window.matchMedia("(min-width: 900px)").matches;
+        kExpandH = wide ? Math.max(ch, sh) : Math.round(ch + mt + sh);
+      }
       return kExpandH;
     }
     function syncSideLayout() {
@@ -5237,6 +5264,9 @@
       const kOn = chartMode === "k";
       refreshKExpandH();
       if (side) side.classList.toggle("k-hidden", kOn);
+      // K 模式五檔隱藏時，圖區跨兩欄撐滿（2026-12-23 五檔右置）
+      const holder = document.querySelector(".board .grid > div");
+      if (holder) holder.classList.toggle("k-span", kOn);
       if (kh) {
         kh.classList.toggle("k-expand", kOn);
         if (kOn && kExpandH > 0) kh.style.height = kExpandH + "px";
@@ -5940,7 +5970,10 @@
       const cl = soBar && soBar.c != null ? soBar.c : n(qx && qx.CLastPrice);
       // 休市不畫右側當日 K 棒（多日時它是台指舊收盤，會與富台走勢斷層）
       if (!twnSim && !isTaiwanHolidayNow() && [o, barH, barL, cl].every((v) => v != null)) {
-        const mid = Math.round(w - 14) + 0.5;
+        // 貼在走勢終點右側：收盤後終點本來就在右界，等同釘右端；
+        // 盤中若固定釘 w-14，資料還在最左邊時右邊會孤立一根長影線 K 棒（2026-12-23 老公：走勢圖後面髒）
+        const lastPtX = pts.length ? xAtI(pts.length - 1, pts[pts.length - 1].time) : (padL + cw);
+        const mid = Math.round(Math.min(w - padR + 6, lastPtX + 16)) + 0.5;
         const yH = yAt(barH), yL = yAt(barL);
         const yTop = yAt(Math.max(o, cl));
         const yBot = yAt(Math.min(o, cl));
@@ -8676,7 +8709,7 @@
     })();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.70";
+        const VER = "4.71";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
