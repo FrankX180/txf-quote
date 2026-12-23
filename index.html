@@ -8722,7 +8722,7 @@
     })();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.73";
+        const VER = "4.74";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
@@ -8816,11 +8816,23 @@
       // 比例一變就補跑一次跟 resize 相同的重繪（rAF 節流，拖動時即時跟上）。
       let redrawPending = false;
       function syncBoardCols() {
-        // 三欄門檻看 board 實際寬度（不走 viewport）：拖 split 或窄視窗時左欄可能只有 400-500px
+        // 三欄要同時成立兩件事（老公 2026-12-23 定）：
+        // 1) 法人未平倉跟走勢同一列（它掉到下面＝寬度不夠，五檔不准右移）
+        // 2) board 可用寬 >=582px，否則走勢被壓到 200px 以下
         const g = document.querySelector(".board .grid");
         if (!g) return;
+        const board = document.querySelector(".board");
+        const oi = document.querySelector(".oi-card");
+        let sameRow = false;
+        if (board && oi) {
+          const rb = board.getBoundingClientRect();
+          const ro = oi.getBoundingClientRect();
+          // oi 卡在右欄跨兩列，頂端本來就在頁面上方 → 不能用 top 相比，改看垂直區間有無重疊＋在 board 右側
+          const vOverlap = ro.top < rb.bottom && ro.bottom > rb.top;
+          sameRow = ro.width > 0 && ro.left >= rb.right - 12 && vOverlap;
+        }
         const w = g.clientWidth || 0;
-        const on = w >= 582;
+        const on = sameRow && w >= 582;
         if (g.classList.contains("b3") !== on) {
           g.classList.toggle("b3", on);
           if (chartMode === "line") { try { draw(); } catch (e) {} }
