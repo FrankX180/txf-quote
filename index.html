@@ -1124,22 +1124,40 @@
       feedOkAt = Date.now();
       if (src) feedSrc = src;
     }
+    // 分頁在背景時前端本來就停掉輪詢與推流（pollLive 首行早退），那不是斷料，不告示。
+    function feedStalled() {
+      if (!marketOpen()) return false;
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return false;
+      return Date.now() - feedOkAt > FEED_STALL_MS;
+    }
+    function feedAgeMs() { return Math.max(0, Date.now() - feedOkAt); }
+    // 徽章文字／顏色集中一處：render() 每次都會重寫 #live，分散寫一定會互相蓋掉
+    // （自掃抓到：斷料時 render 一跑，「中斷」就被洗回「快照」）。
+    function paintLiveBadge() {
+      const el = $("live");
+      if (!el) return;
+      if (feedStalled()) { el.textContent = "中斷"; el.className = "live bad"; return; }
+      el.className = "live" + (live ? " on" : "");
+      el.textContent = live ? "LIVE" : closedLabel();
+    }
     function updateStaleness() {
       const el = $("staleline");
       if (!el) return;
-      const open = marketOpen();
-      const age = feedOkAt ? Date.now() - feedOkAt : Infinity;
-      const stalled = open && age > FEED_STALL_MS;
+      const stalled = feedStalled();
+      const age = feedAgeMs();
       el.hidden = !stalled;
       if (stalled) {
         const dur = age >= 60000 ? Math.round(age / 60000) + " 分鐘" : Math.round(age / 1000) + " 秒";
         el.textContent = "⚠ 報價停更 " + dur + "（最後成功：" +
           (feedSrc === "worker" ? "雲端備援" : feedSrc === "mis" ? "期交所推流" : "尚未連上") + "，等待回補）";
       }
-      if ($("stamp")) $("stamp").className = stalled ? "sub stale" : "sub";
-      if ($("live")) {
-        if (stalled) { $("live").textContent = "中斷"; $("live").className = "live bad"; }
-        else if ($("live").className.indexOf("bad") >= 0) { $("live").className = "live"; }
+      if ($("stamp")) $("stamp").classList.toggle("stale", stalled);
+      // 只還原「我們自己蓋上去的」中斷態：休市有「休市・富台連動」等由 pollLive 寫的文字，
+      // 若每秒都用 paintLiveBadge() 重寫，會把那串刷掉（自掃找到）。
+      const lb = $("live");
+      if (lb) {
+        if (stalled) { lb.textContent = "中斷"; lb.className = "live bad"; }
+        else if (lb.className.indexOf("bad") >= 0) paintLiveBadge();
       }
     }
     try { setInterval(updateStaleness, 1000); } catch (e) {}
@@ -2144,8 +2162,7 @@
       });
       }
       $("ob").innerHTML = ob;
-      $("live").className = "live" + (live ? " on" : "");
-      $("live").textContent = live ? "LIVE" : closedLabel();
+      paintLiveBadge();
       renderOi();
       drawMiniK();
       draw();
@@ -8648,7 +8665,7 @@
     })();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.68";
+        const VER = "4.69";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
