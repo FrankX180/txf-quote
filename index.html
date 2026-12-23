@@ -341,23 +341,37 @@
     .imbrow {
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 8px;
+      justify-content: center;
+      gap: 6px;
       margin: 8px 0 0;
+      white-space: nowrap;
     }
     .imb {
-      flex: 1;
+      flex: 0 1 auto;
       text-align: center;
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 800;
     }
     .imb-l, .imb-r {
-      min-width: 4.2em;
-      font-size: 13px;
+      min-width: 0;
+      font-size: 12px;
       font-weight: 800;
     }
     .imb-l { text-align: left; }
     .imb-r { text-align: right; }
+    /* 成交明細（2026-12-23 老公指定：五檔下方空白處，最新在上） */
+    .ticks { margin-top: 10px; border-top: 1px solid #e5e7eb; padding-top: 6px; }
+    .tk-head, .tk-row { display: grid; grid-template-columns: 1fr 1fr 1fr; }
+    .tk-head { color: #6b7280; font-size: 11px; padding: 2px 2px 4px; border-bottom: 1px solid #f1f5f9; }
+    .tk-head span:nth-child(2), .tk-head span:nth-child(3) { text-align: right; }
+    .tk-body { max-height: 210px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+    .tk-row { font-size: 12px; padding: 2px; font-variant-numeric: tabular-nums; }
+    .tk-row span:nth-child(2), .tk-row span:nth-child(3) { text-align: right; }
+    .tk-row.up span:nth-child(2) { color: #d32f2f; }
+    .tk-row.dn span:nth-child(2) { color: #1b8a3e; }
+    .tk-empty { color: #9ca3af; font-size: 12px; padding: 8px 2px; }
+    /* 三欄時五檔跟走勢同高，明細只能吃剩下的空白，不能把卡片撐高 */
+    .board .grid.b3 .tk-body { max-height: 118px; }
     .meta {
       display: flex;
       align-items: center;
@@ -817,6 +831,11 @@
                 <span class="imb-r dn" id="pctR">—</span>
               </div>
             </div>
+          </div>
+          <!-- 成交明細（MIS 推流逐筆；2026-12-23 老公指定放五檔下方空白） -->
+          <div class="ticks" id="ticks">
+            <div class="tk-head"><span>時間</span><span>成交</span><span>口數</span></div>
+            <div class="tk-body" id="tkBody"><div class="tk-empty">等待成交…</div></div>
           </div>
         </div>
       </div>
@@ -1415,6 +1434,47 @@
       }
       misWsOpen = false;
     }
+    let tickRows = [];
+    let tickBaseTot = null, tickLastPx = null, tickSessKey = null;
+    function collectTick(f, now, skIn) {
+      if (!f) return;
+      const body = $("tkBody");
+      const sk = skIn || sessKey();
+      if (tickSessKey !== sk) {
+        tickSessKey = sk; tickRows = []; tickBaseTot = null; tickLastPx = null;
+        if (body) body.innerHTML = '<div class="tk-empty">等待成交…</div>';
+      }
+      const px = n(f.CLastPrice);
+      if (px == null) return;
+      const tot = n(f.CTotalVolume);
+      let qty = null;
+      if (tot != null) {
+        if (tickBaseTot == null) { tickBaseTot = tot; return; }   // 第一筆先建基準
+        if (tot > tickBaseTot) { qty = tot - tickBaseTot; tickBaseTot = tot; }
+        else if (tot < tickBaseTot) { tickBaseTot = tot; return; } // 跨場重新計
+        else return;                                              // 總量沒變＝沒成交
+      } else if (px === tickLastPx) {
+        return;
+      }
+      const ct = String(f.CTime || "").replace(/\D/g, "");
+      let hm = "";
+      if (ct.length >= 6) hm = ct.slice(0, 2) + ":" + ct.slice(2, 4) + ":" + ct.slice(4, 6);
+      else {
+        const d = new Date(now);
+        hm = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0") + ":" + String(d.getSeconds()).padStart(2, "0");
+      }
+      const dir = tickLastPx == null ? "" : px > tickLastPx ? "up" : px < tickLastPx ? "dn" : "";
+      tickLastPx = px;
+      tickRows.unshift({ hm: hm, px: px, qty: qty, dir: dir });
+      if (tickRows.length > 60) tickRows.length = 60;
+      if (!body) return;
+      if (body.firstElementChild && body.firstElementChild.classList.contains("tk-empty")) body.innerHTML = "";
+      const row = document.createElement("div");
+      row.className = "tk-row " + dir;
+      row.innerHTML = "<span>" + hm + "</span><span>" + fmt(px) + "</span><span>" + (qty == null ? "—" : fmt(qty)) + "</span>";
+      body.insertBefore(row, body.firstChild);
+      while (body.children.length > 40) body.removeChild(body.lastChild);
+    }
     function misOnQuote(vals, sym) {
       const cur = sessKindAt(Date.now());
       // 歸盤：優先看契約後綴（-F 日／-M 夜），後綴不明才用當下盤別
@@ -1475,6 +1535,7 @@
       if (sk === cur) {
         bumpLiveBar(); // 當根 1 分 K 的收盤／高／低跟推流同步（不等 15 秒 REST）
         if (inc.CLastPrice != null) touchSessTrack(sk, n(inc.CLastPrice)); // 開高低隨時推流 tick 走，不等 15 秒 REST
+        collectTick(f, now, sk); // 成交明細：總量差＝本筆口數
       }
       scheduleMisRender();
       // 休市且拿到官方五檔：立即存檔並關連線，不再乾跑
@@ -2107,7 +2168,8 @@
         }
       }
       // 左右：預設外左／內右；點擊可切換，顏色跟著走
-      function paintImbBar(leftVal, rightVal, leftIsOut) {
+      // 成交明細（MIS 推流；2026-12-23 老公指定放五檔下方空白處，最新在上）
+    function paintImbBar(leftVal, rightVal, leftIsOut) {
         const sum = (leftVal || 0) + (rightVal || 0);
         // 真實占比（文字用）
         const pl = sum > 0 ? (leftVal / sum) * 100 : 50;
@@ -2150,13 +2212,13 @@
         if (imb) {
           if (net > 0) {
             imb.className = "imb up";
-            imb.textContent = imbTag + "外盤向上買超 +" + fmt(net) + " 口";
+            imb.textContent = imbTag + "外盤買超 +" + fmt(net);
           } else if (net < 0) {
             imb.className = "imb dn";
-            imb.textContent = imbTag + "內盤向下賣超 " + fmt(net) + " 口";
+            imb.textContent = imbTag + "內盤賣超 " + fmt(net);
           } else {
             imb.className = "imb";
-            imb.textContent = imbTag + "內外盤持平 0 口";
+            imb.textContent = imbTag + "持平 0";
           }
         }
       } else {
@@ -8722,7 +8784,7 @@
     })();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.74";
+        const VER = "4.75";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
