@@ -697,12 +697,15 @@
       box-shadow: 0 0 0 1px rgba(255,255,255,.75);
     }
     .sub-handle:hover::before, .sub-handle.dragging::before { background: #b91c1c; }
-    /* 寬螢幕：走勢／K 線在左、買賣五檔在右（老公 2026-12-23 平板橫向一屏塞完，不用往下滑） */
-  @media (min-width: 900px) {
-    .board .grid { display: grid; grid-template-columns: minmax(0, 1fr) 252px; column-gap: 10px; align-items: start; }
-    .board .grid > .side { margin-top: 0; }
-    .board .grid > .k-span { grid-column: 1 / -1; }
-  }
+    /* 三欄只看 board 實際寬度（>=582px，由 syncBoardCols 加 .b3），不看 viewport：
+     900-1100 寬時左欄只剩 ~470px，硬切三欄會把走勢壓到 200px 以下 */
+  .board .grid.b3 { display: grid; grid-template-columns: minmax(0, 1fr) 252px; column-gap: 10px; align-items: start; }
+  .board .grid.b3 > .side { margin-top: 0; }
+  .board .grid.b3 > .k-span { grid-column: 1 / -1; }
+  /* 附圖把手原本 left:0 right:0 會橫跨到五檔欄，三欄時收到圖區右緣 */
+  .board .grid.b3 #subHandle { right: 262px; }
+  /* K 模式量測五檔高度時不能讓它撐成整個 grid 寬 */
+  .board .grid.b3 .side.k-hidden.k-measure { left: auto; right: 0; width: 252px; }
 </style>
 </head>
 <body>
@@ -1737,6 +1740,9 @@
           });
         }
       }
+      // 曲線走 dropPxSpikes，K 棒 OHLC 原本沒有 → 一根壞棒（跟前一根差 >1200 點）就會把影線拉成整場長度
+      // 2026-12-23 老公回報的「走勢圖後面那條雜線」就是這個；兩邊用同一套濾尖刺
+      rows = dropPxSpikes(rows, (b) => b.close, (b) => b.timestamp);
       let o = null, h = -Infinity, l = Infinity, c = null;
       if (rows.length) {
         o = rows[0].open != null ? rows[0].open : rows[0].close;
@@ -1787,6 +1793,8 @@
             });
           }
         }
+        // 同 sessOHLC：OHLC 也要過同儕尖刺篩選，避免單根壞棒拉長影線
+        rows = dropPxSpikes(rows, (b) => b.close, (b) => b.timestamp);
         let o = null, h = -Infinity, l = Infinity;
         if (rows.length) {
           o = rows[0].open != null ? rows[0].open : rows[0].close;
@@ -5255,7 +5263,7 @@
       if (wasHidden) side.classList.remove("k-measure");
       if (ch > 0 && sh > 0) {
         // 寬螢幕五檔與圖同列並排時，卡片高度＝兩者取高，不再相加（2026-12-23 五檔右置）
-        const wide = window.matchMedia("(min-width: 900px)").matches;
+        const wide = !!document.querySelector(".board .grid.b3");
         kExpandH = wide ? Math.max(ch, sh) : Math.round(ch + mt + sh);
       }
       return kExpandH;
@@ -5972,10 +5980,13 @@
       const cl = soBar && soBar.c != null ? soBar.c : n(qx && qx.CLastPrice);
       // 休市不畫右側當日 K 棒（多日時它是台指舊收盤，會與富台走勢斷層）
       if (!twnSim && !isTaiwanHolidayNow() && [o, barH, barL, cl].every((v) => v != null)) {
-        // 貼在走勢終點右側：收盤後終點本來就在右界，等同釘右端；
-        // 盤中若固定釘 w-14，資料還在最左邊時右邊會孤立一根長影線 K 棒（2026-12-23 老公：走勢圖後面髒）
-        const lastPtX = pts.length ? xAtI(pts.length - 1, pts[pts.length - 1].time) : (padL + cw);
-        const mid = Math.round(Math.min(w - padR + 6, lastPtX + 16)) + 0.5;
+        // 位置＝「現在時間」與「最後一根資料」取較右者再貼 16px：
+        // 資料延遲時不會把 K 棒畫在過去的位置；收盤後 now 超過 t1 由右界 clamp 接手
+        const lastPtX = pts.length ? xAtI(pts.length - 1, pts[pts.length - 1].time) : padL;
+        const nowX = padL + ((Date.now() - t0) / Math.max(1, t1 - t0)) * cw;
+        // 多日模式用段間拼接座標，now 的線性換算不適用，只跟最後一根
+        const anchorX = multi ? lastPtX : Math.max(nowX, lastPtX);
+        const mid = Math.round(Math.min(w - padR + 6, anchorX + 16)) + 0.5;
         const yH = yAt(barH), yL = yAt(barL);
         const yTop = yAt(Math.max(o, cl));
         const yBot = yAt(Math.min(o, cl));
@@ -8711,7 +8722,7 @@
     })();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.72";
+        const VER = "4.73";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
@@ -8804,8 +8815,20 @@
       // 拖分隔線只改欄寬，不會觸發 window resize；canvas 位圖沒重算 → 圖上文字被拉扁。
       // 比例一變就補跑一次跟 resize 相同的重繪（rAF 節流，拖動時即時跟上）。
       let redrawPending = false;
+      function syncBoardCols() {
+        // 三欄門檻看 board 實際寬度（不走 viewport）：拖 split 或窄視窗時左欄可能只有 400-500px
+        const g = document.querySelector(".board .grid");
+        if (!g) return;
+        const w = g.clientWidth || 0;
+        const on = w >= 582;
+        if (g.classList.contains("b3") !== on) {
+          g.classList.toggle("b3", on);
+          if (chartMode === "line") { try { draw(); } catch (e) {} }
+        }
+      }
       function relayout() {
         measure();
+        try { syncBoardCols(); } catch (e) {}
         try { if (miniChart && miniChart.resize) miniChart.resize(); } catch (e) {}
         try { miniFit36(); } catch (e) {}
         try { if (kchart && kchart.resize) kchart.resize(); } catch (e) {}
