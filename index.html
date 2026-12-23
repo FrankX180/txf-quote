@@ -91,7 +91,7 @@
     .side, .side table, .side .sub, .side .oi, .side .bar-labs {
       font-family: "Segoe UI", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
     }
-    .side { display: block; margin-top: 12px; }
+    .side { display: block; margin-top: 12px; position: relative; }
     .side-top {
       display: block;
     }
@@ -372,6 +372,22 @@
     .tk-empty { color: #9ca3af; font-size: 12px; padding: 8px 2px; }
     /* 三欄時五檔跟走勢同高，明細只能吃剩下的空白，不能把卡片撐高 */
     .board .grid.b3 .tk-body { max-height: 118px; }
+    /* 五檔左上角切換鈕：五檔單獨 ↔ 五檔＋明細並排（老公 2026-12-23 晚） */
+    .tk-toggle {
+      position: absolute; left: 0; top: -6px; z-index: 6;
+      width: 22px; height: 22px; padding: 0; line-height: 1;
+      font-size: 13px; font-weight: 800; color: #6b7280;
+      background: #f8fafc; border: 1px solid #e5e7eb; border-radius: 4px; cursor: pointer;
+    }
+    .tk-toggle:hover { color: #b91c1c; border-color: #fca5a5; }
+    .tk-toggle.on { color: #fff; background: #b91c1c; border-color: #b91c1c; }
+    /* 並排版：五檔左、明細右（三欄版面時不生效，因為五檔欄只有 252px） */
+    .side.tksplit { display: grid; grid-template-columns: minmax(0, 1fr) 236px; column-gap: 10px; align-items: start; }
+    .side.tksplit .ticks { margin-top: 0; border-top: 0; padding-top: 0; }
+    .side.tksplit .tk-body { max-height: 320px; }
+    .board .grid.b3 .side.tksplit { display: block; }
+    .board .grid.b3 .side.tksplit .ticks { margin-top: 10px; border-top: 1px solid #e5e7eb; padding-top: 6px; }
+    .board .grid.b3 .side.tksplit .tk-body { max-height: 118px; }
     .meta {
       display: flex;
       align-items: center;
@@ -814,6 +830,7 @@
           </div>
         </div>
         <div class="side">
+          <button type="button" class="tk-toggle" id="tkToggle" title="切換：五檔單獨 或 五檔＋成交明細並排">並</button>
           <div class="side-top">
             <div>
               <table class="ob" id="ob"></table>
@@ -8822,7 +8839,7 @@
     })();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.77";
+        const VER = "4.78";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
@@ -8953,6 +8970,28 @@
         requestAnimationFrame(() => { redrawPending = false; relayout(); });
       }
       apply(cur, false);
+      // 五檔／明細並排切換（2026-12-23 老公指定：五檔左上角按鈕；放在尾端避免 TDZ）
+      (function bindTickSplit() {
+        const btn = document.getElementById("tkToggle");
+        const side = document.querySelector(".board .side");
+        if (!btn || !side) return;
+        const applySplit = (on) => {
+          side.classList.toggle("tksplit", on);
+          btn.classList.toggle("on", on);
+          btn.setAttribute("aria-pressed", on ? "true" : "false");
+          try { localStorage.setItem("txfTkSplit", on ? "1" : "0"); } catch (e) {}
+        };
+        let onSplit = false;
+        try { onSplit = localStorage.getItem("txfTkSplit") === "1"; } catch (e) {}
+        applySplit(onSplit);
+        btn.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onSplit = !onSplit;
+          applySplit(onSplit);
+          try { scheduleRelayout(); } catch (er) {}
+        });
+      })();
       window.addEventListener("resize", () => requestAnimationFrame(() => { measure(); syncOiHeight(); }));
 
       let dragging = false, moved = false, startX = 0, justDragged = false;
