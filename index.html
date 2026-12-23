@@ -1449,10 +1449,10 @@
       const tot = n(f.CTotalVolume);
       let qty = null;
       if (tot != null) {
-        if (tickBaseTot == null) { tickBaseTot = tot; return; }   // 第一筆先建基準
-        if (tot > tickBaseTot) { qty = tot - tickBaseTot; tickBaseTot = tot; }
-        else if (tot < tickBaseTot) { tickBaseTot = tot; return; } // 跨場重新計
-        else return;                                              // 總量沒變＝沒成交
+        if (tickBaseTot == null) { tickBaseTot = tot; }             // 第一筆建基準，但仍記一列（口數顯示 —）
+        else if (tot > tickBaseTot) { qty = tot - tickBaseTot; tickBaseTot = tot; }
+        else if (tot < tickBaseTot) { tickBaseTot = tot; return; }  // 跨場重新計
+        else return;                                               // 總量沒變＝沒成交
       } else if (px === tickLastPx) {
         return;
       }
@@ -8784,7 +8784,7 @@
     })();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.75";
+        const VER = "4.76";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
