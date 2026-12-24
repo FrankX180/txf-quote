@@ -24,10 +24,6 @@ on:
       - "scripts/holiday_guard.py"
       - "scripts/fetch_twn_ratio.py"
       - ".github/workflows/update-quote.yml"
-# 排程／push 重疊時只留最新一場，避免互搶 data/*.json
-concurrency:
-  group: update-quote
-  cancel-in-progress: true
 permissions:
   contents: write
 jobs:
@@ -52,6 +48,11 @@ jobs:
         run: python scripts/holiday_guard.py
   fetch:
     needs: guard
+    # 排程／push 重疊時只留最新一場抓取，避免互搶 data/*.json。
+    # 只掛在 fetch：掛整個 workflow 會連已 push 資料的 deploy 一起取消，線上停在舊資料。
+    concurrency:
+      group: update-quote
+      cancel-in-progress: true
     outputs:
       data_changed: ${{ steps.commit.outputs.data_changed }}
     # 只檔「排程」；手動 dispatch／push 一律照跑（例：收假補抓）

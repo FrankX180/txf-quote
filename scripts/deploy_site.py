@@ -37,14 +37,14 @@ def main() -> int:
         env["CLOUDFLARE_API_TOKEN"] = token
     elif gkey:
         env["CLOUDFLARE_API_KEY"] = gkey
-        env.setdefault("CLOUDFLARE_EMAIL", dw.EMAIL)
+        env["CLOUDFLARE_EMAIL"] = dw.cf_email()
     else:
         key = dw.cf_key()
         if dw.CF_MODE == "token":
             env["CLOUDFLARE_API_TOKEN"] = key
         else:
             env["CLOUDFLARE_API_KEY"] = key
-            env["CLOUDFLARE_EMAIL"] = dw.EMAIL
+            env["CLOUDFLARE_EMAIL"] = dw.cf_email()
 
     npx = shutil.which("npx") or shutil.which("npx.cmd") or "npx"
     # 固定版本：CI 每次都是乾淨環境，跑 @latest 會有未來 breaking 的風險
