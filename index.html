@@ -1456,6 +1456,17 @@
     // 成交明細歷史墊底（2026-12-23 老公：不要只有開頁後的資料）
     // 用本場 1 分 K 回填今天已發生的成交（時間到分、口數用該分鐘量），MIS 逐筆繼續插在最上面
     let tickSeededFor = null;
+    // 2026-12-24 老公：明細每一列的紅綠＝跟「前一筆成交價」比（高紅、低綠、平手不著色）
+    // 1 分 K 回填的歷史列本身沒有方向，跟即時逐筆拼接後要重算一次，接縫那筆也才有色
+    function recomputeTickDirs() {
+      let prev = null;
+      for (let i = tickRows.length - 1; i >= 0; i--) { // 由舊到新
+        const r = tickRows[i];
+        if (r.px == null) continue;
+        r.dir = prev == null || r.px === prev ? "" : r.px > prev ? "up" : "dn";
+        prev = r.px;
+      }
+    }
     function renderTicksAll() {
       const body = $("tkBody");
       if (!body) return;
@@ -1490,11 +1501,19 @@
         qty: n(b.volume),
         dir: "",
         ts: Number(b.timestamp),
-      })).filter((r) => r.px != null && (!Number.isFinite(cutoffTs) || r.ts < cutoffTs)).reverse(); // 最新在上
+      })).filter((r) => r.px != null && (!Number.isFinite(cutoffTs) || r.ts < cutoffTs)); // 時間遞增（舊→新）
       if (!hist.length) return; // 沒有可回填的就不標記完成，等下一輪
+      // 由舊到新先算好顏色，再翻成「最新在上」
+      let prevPx = null;
+      hist.forEach((r) => {
+        r.dir = prevPx == null || r.px === prevPx ? "" : r.px > prevPx ? "up" : "dn";
+        prevPx = r.px;
+      });
+      hist.reverse();
       tickSeededFor = sk;
       tickRows = tickRows.slice().concat(hist);
       if (tickRows.length > 400) tickRows.length = 400;
+      recomputeTickDirs(); // 接縫處（最舊的即時逐筆）也要跟前一筆歷史比
       renderTicksAll();
     }
     function collectTick(f, now, skIn) {
@@ -8856,7 +8875,7 @@
     })();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.83";
+        const VER = "4.84";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
