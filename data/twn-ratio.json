@@ -1,9 +1,9 @@
 {
-  "updatedAt": "2026-12-24 06:20:41",
+  "updatedAt": "2026-12-24 08:46:14",
   "dayClose": 37364,
-  "ratio": 11.912637,
-  "txPx": 37635.0,
-  "twnPx": 3159.25,
-  "ratioSession": "night",
-  "ratioAt": "2026-12-23 23:54:48"
+  "ratio": 11.905683,
+  "txPx": 37869.0,
+  "twnPx": 3180.75,
+  "ratioSession": "day",
+  "ratioAt": "2026-12-24 08:46:14"
 }
