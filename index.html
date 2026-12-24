@@ -5557,14 +5557,14 @@
     function clampKHeight(h, kh) {
       const vh = window.innerHeight || document.documentElement.clientHeight || 0;
       if (!vh || !h) return h;
-      // 用均價列（圖上方最後一列）量「圖上方占掉多少」，不隨捲動漂移、khost 隱藏時照樣量得到
       const anchor = $("sumline") || $("kWrap");
-      const card = kh && kh.closest ? kh.closest(".card") : null;
       if (!anchor) return h;
+      // 圖在「整頁」的絕對位置（含上方報價卡＋卡片內切換鈕／均價列）。
+      // 只扣卡片內部標題列 → 桌機高度夠大時根本不會觸發，826px 照樣留著、底部時間軸被切
+      // （2026-12-24 老公第二次回報「K 線圖還是整個超出畫面」）。
       const ab = anchor.getBoundingClientRect();
-      const cb = card ? card.getBoundingClientRect() : null;
-      const above = Math.max(0, Math.round((ab.bottom - (cb ? cb.top : ab.top)) + 6));
-      const cap = Math.max(360, vh - above - 28);
+      const chartTop = Math.round(ab.bottom + (window.scrollY || 0) + 8);
+      const cap = Math.max(320, vh - chartTop - 12);
       return h > cap ? cap : h;
     }
     function refreshKExpandH() {
@@ -9136,7 +9136,7 @@
     })();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.91";
+        const VER = "4.92";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
