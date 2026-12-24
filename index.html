@@ -1469,7 +1469,7 @@
     // 原本 ts＝本機收到 frame 的時間、標籤却是 CTime，延遲送達的成交（例 19:10:54
     // 到 19:11:09 才收到）會压在比它新的分鐘列上方，看起來像倒序。
     // CTime 只在「最近 15 分鐘內、不超過現在 60 秒」時才信；舊快照／重播退回抵達時間。
-    function tickTsOf(ct, now) {
+    function tickTsOf(ct, now, sk) {
       if (!ct || ct.length < 4) return now;
       const hh = Number(ct.slice(0, 2)), mi = Number(ct.slice(2, 4));
       const ss = ct.length >= 6 ? Number(ct.slice(4, 6)) : 0;
@@ -1478,8 +1478,13 @@
       d.setHours(hh, mi, ss, 0);
       let t = d.getTime();
       if (t - now > 6 * 3600e3) t -= 24 * 3600e3; // 夜盤跨午夜：23:5x 看成前一日
-      const diff = t - now;
-      if (diff > 60e3 || diff < -15 * 60e3) return now;
+      // 2026-12-24：只擋「未來」與「本場之前的舊快照」，不再限 15 分鐘——
+      // 斷線很久後補送的成交也要拿到真實成交時間，排序才不會歪
+      if (t > now + 60e3) return now;
+      const open = sk === "night" ? nightWallOpenMs(now) : (function () {
+        const s = new Date(now); s.setHours(8, 45, 0, 0); return s.getTime();
+      })();
+      if (t < open) return now;
       return t;
     }
     // 1 分 K 回填的歷史列本身沒有方向，跟即時逐筆拼接後要重算一次，接縫那筆也才有色
@@ -1574,7 +1579,7 @@
         const d = new Date(now);
         hm = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0") + ":" + String(d.getSeconds()).padStart(2, "0");
       }
-      const tsMs = tickTsOf(ct, now);
+      const tsMs = tickTsOf(ct, now, sk);
       const rowObj = { hm: hm, px: px, qty: qty, dir: "", ts: tsMs };
       let idx = 0;
       while (idx < tickRows.length && Number(tickRows[idx].ts) >= tsMs) idx++; // 由新到舊找插入點
@@ -8910,7 +8915,7 @@
     })();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.88";
+        const VER = "4.89";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
