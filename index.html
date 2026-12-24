@@ -5675,20 +5675,23 @@
       const prices = pts.map((p) => p.px);
       const qx0 = q();
       const so0 = sessOHLC();
-      // 開高低用當盤 1 分；平盤線／紅綠分界用該盤昨收（CRefPrice），不是開盤
+      // 開高低用當盤 1 分；當日平盤線／紅綠分界用該盤昨收（CRefPrice），多日見下方（用視窗起點開盤）
       const open = daySpan >= 2 ? prices[0] : (twnSim || !so0 || so0.o == null ? prices[0] : so0.o);
       let flat;
       let flatPending = false;
       if (twnSim) {
         flat = (twnData && twnData.gas && twnData.gas.dayClose) || prices[0];
+      } else if (daySpan >= 2) {
+        // 多日：平盤＝視窗起點那個開盤價（N 日前開盤）——往上紅、往下綠（2026-12-24 老公）。
+        // 原本抓「前日結算 dayClose／富台 dayClose」，那個值常落在整段走勢最下方（如 3 日窗 37,364
+        // vs 起點 39,016），整片都被畫成紅的，看不出區間漲跌。
+        // 同理不寫單日快取（saveRefPx 只給 daySpan<2），也不會有「平盤載入中」。
+        flat = prices[0];
       } else {
-        // 多日：平盤＝固定參考（前日結算 dayClose），不隨窗寬移動（原 prices[0] 會亂跑）
-        const refRaw = daySpan >= 2
-          ? (Number(twnRatio && twnRatio.dayClose) || Number(twnData && twnData.gas && twnData.gas.dayClose) || n(qx0 && qx0.CRefPrice))
-          : n(qx0 && qx0.CRefPrice);
+        const refRaw = n(qx0 && qx0.CRefPrice);
         if (daySpan < 2 && session !== "merge" && refRaw != null) saveRefPx(refRaw, (qx0 && qx0.CDate) || "");
         // 平盤未定時絕不用開盤價充當：改用同日快取；兩者都沒有就「不上色」，等基準到齊再重繪
-        // 快取只給單日圖用：多日圖的基準是富台換算 dayClose，寫進單日快取會污染下一場
+        // 快取只給單日圖用：多日圖的基準是視窗起點開盤，寫進單日快取會污染下一場
         flat = refRaw != null ? refRaw : (daySpan < 2 ? cachedRefPx() : null);
         if (flat == null) { flatPending = true; flat = prices[0]; } // 此值僅供 y 軸縮放，絕不參與上色
       }
@@ -5777,7 +5780,7 @@
       }
       ctx.textAlign = "left";
 
-      // 平盤虛線＝昨收（日／夜各自 snap 的 CRefPrice）；基準未定時不畫，避免把開盤價誤標成平盤
+      // 平盤虛線＝當日昨收（日／夜各自 snap 的 CRefPrice）；多日＝視窗起點開盤。基準未定時不畫，避免把開盤價誤標成平盤
       const yFlat = flatPending ? null : Math.round(yAt(flat)) + 0.5;
       if (yFlat != null) {
         ctx.setLineDash([5, 4]);
@@ -5811,7 +5814,7 @@
       }
       if (run.length >= 2) runs.push(run);
 
-      // 漸層填色（當日與 2～5 日都要）：平盤以上紅、以下綠，以收盤價走勢當邊界（老公 2026-12-11）
+      // 漸層填色（當日與 2～5 日都要）：基準以上紅、以下綠，以收盤價走勢當邊界（老公 2026-12-11）
       // 必須畫在高低線之前，否則會把線蓋淡
       const gUpM = yFlat != null ? ctx.createLinearGradient(0, yFlat, 0, padT) : null;
       if (gUpM) {
@@ -8853,7 +8856,7 @@
     })();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.82";
+        const VER = "4.83";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
