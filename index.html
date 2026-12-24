@@ -487,6 +487,8 @@
     .amp-t th { color: var(--muted); font-weight: 600; font-size: 12px; }
     .amp-t td.amp-lab { font-weight: 700; white-space: nowrap; padding-left: 0; }
     .amp-t td.amp-val { font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .amp-t td.amp-val .amp-pm { display: block; font-size: 11.5px; font-weight: 700; color: #6b7280; }
+    .ampstats .amp-hint { font-size: 11.5px; color: #6b7280; margin: -2px 0 4px; }
     .amp-t td.amp-note { color: #4b5563; font-size: 12.5px; }
     .amp-t col.c1 { width: 78px; }
     .amp-t col.c2 { width: 96px; }
@@ -843,6 +845,7 @@
           </div>
           <div id="ampStats" class="ampstats" hidden>
             <div class="amp-title" id="ampStatsTitle">日振幅五級距統計</div>
+            <div class="amp-hint">振幅‰ ＝ 當日振幅 ÷ 當日收盤 × 1000</div>
             <table class="amp-t">
               <colgroup><col class="c1" /><col class="c2" /><col /></colgroup>
               <thead><tr><th>級距</th><th>點數</th><th>計算說明</th></tr></thead>
@@ -1123,7 +1126,7 @@
         },
       };
     }
-    // 副圖單位：預設震盪%（RANGE_AMP）；按「振幅」後改畫每日振幅點數（RANGE_PTS）
+    // 副圖單位：預設震盪‰（RANGE_AMP）；按「振幅」後改畫每日振幅點數（RANGE_PTS）
     function rangePaneOpts() {
       if (kInd && kInd.amp) {
         return { name: "RANGE_PTS", calcParams: [rangeMa.n], styles: { lines: [rangeMaLineStyle()] } };
@@ -5484,7 +5487,9 @@
       const list = bars.slice(-n);
       if (list.length < 3) return null;
       const items = list.map(function (b) {
-        return { amp: Number(b.high) - Number(b.low), key: ymdFromBar(b) };
+        const amp = Number(b.high) - Number(b.low);
+        const base = Number(b.close) || Number(b.open) || 0;
+        return { amp: amp, key: ymdFromBar(b), pm: base > 0 ? (amp / base) * 1000 : null };
       });
       const sum = items.reduce(function (a, x) { return a + x.amp; }, 0);
       const avg = sum / items.length;
@@ -5498,11 +5503,15 @@
       const mean = function (arr) {
         return arr.length ? arr.reduce(function (a, x) { return a + x.amp; }, 0) / arr.length : null;
       };
+      const meanPm = function (arr) {
+        const v = arr.filter(function (x) { return x.pm != null && isFinite(x.pm); });
+        return v.length ? v.reduce(function (a, x) { return a + x.pm; }, 0) / v.length : null;
+      };
       return {
-        n: items.length, sum: sum, avg: avg,
+        n: items.length, sum: sum, avg: avg, avgPm: meanPm(items),
         max: mx, min: mn,
-        big: mean(bigs), bigN: bigs.length,
-        small: mean(smalls), smallN: smalls.length,
+        big: mean(bigs), bigN: bigs.length, bigPm: meanPm(bigs),
+        small: mean(smalls), smallN: smalls.length, smallPm: meanPm(smalls),
       };
     }
     function ampDateLabel(key) {
@@ -5519,22 +5528,26 @@
       const st = ampStatsOf(20);
       if (!st) { box.hidden = true; return; }
       box.hidden = false;
-      const sig = [st.n, Math.round(st.sum), Math.round(st.avg), Math.round(st.max.amp), st.max.key, Math.round(st.min.amp), st.min.key, st.bigN, st.smallN].join("|");
+      const sig = [st.n, Math.round(st.sum), Math.round(st.avg), Math.round(st.max.amp), st.max.key, Math.round(st.min.amp), st.min.key, st.bigN, st.smallN, Math.round((st.avgPm || 0) * 10)].join("|");
       if (body.getAttribute("data-sig") === sig) return;
       body.setAttribute("data-sig", sig);
       const fmt = function (v) {
         return v == null || !isFinite(Number(v)) ? "—" : Math.round(Number(v)).toLocaleString("en-US");
       };
+      const fmtPm = function (v) {
+        return v == null || !isFinite(Number(v)) ? "—" : Number(v).toFixed(1) + "‰";
+      };
       if (title) title.textContent = "日振幅五級距統計（近 " + st.n + " 個交易日）";
       const rows = [
-        ["最大振幅", fmt(st.max.amp) + " 點", st.n + " 天內最大值（" + ampDateLabel(st.max.key) + "）"],
-        ["大振幅", fmt(st.big) + " 點", "高於平均的 " + st.bigN + " 天再平均"],
-        ["平均振幅", fmt(st.avg) + " 點", st.n + " 天振幅總和（" + fmt(st.sum) + " 點）÷ " + st.n],
-        ["小振幅", fmt(st.small) + " 點", "低於平均的 " + st.smallN + " 天再平均"],
-        ["最小振幅", fmt(st.min.amp) + " 點", st.n + " 天內最小值（" + ampDateLabel(st.min.key) + "）"],
+        ["最大振幅", fmt(st.max.amp) + " 點", fmtPm(st.max.pm), st.n + " 天內最大值（" + ampDateLabel(st.max.key) + "）"],
+        ["大振幅", fmt(st.big) + " 點", fmtPm(st.bigPm), "高於平均的 " + st.bigN + " 天再平均"],
+        ["平均振幅", fmt(st.avg) + " 點", fmtPm(st.avgPm), st.n + " 天振幅總和（" + fmt(st.sum) + " 點）÷ " + st.n],
+        ["小振幅", fmt(st.small) + " 點", fmtPm(st.smallPm), "低於平均的 " + st.smallN + " 天再平均"],
+        ["最小振幅", fmt(st.min.amp) + " 點", fmtPm(st.min.pm), st.n + " 天內最小值（" + ampDateLabel(st.min.key) + "）"],
       ];
       body.innerHTML = rows.map(function (r) {
-        return '<tr><td class="amp-lab">' + r[0] + '</td><td class="amp-val">' + r[1] + '</td><td class="amp-note">' + r[2] + '</td></tr>';
+        return '<tr><td class="amp-lab">' + r[0] + '</td><td class="amp-val">' + r[1] +
+          '<span class="amp-pm">' + r[2] + '</span></td><td class="amp-note">' + r[3] + '</td></tr>';
       }).join("");
     }
     let kExpandH = 0;
@@ -7641,7 +7654,7 @@
       rangeIndReady = true;
       klinecharts.registerIndicator({
         name: "RANGE_AMP",
-        shortName: "震盪%",
+        shortName: "震盪‰",
         series: "normal",
         precision: 1,
         minValue: 0,
@@ -7657,8 +7670,8 @@
         },
         figures: [
           {
-            key: "pct",
-            title: "震盪% ",
+            key: "pm",
+            title: "震盪‰ ",
             type: "bar",
             baseValue: 0,
             styles: rangeBarStyles,
@@ -7673,8 +7686,8 @@
           const n = (params && params[0]) || 20;
           return [
             {
-              key: "pct",
-              title: "震盪% ",
+              key: "pm",
+              title: "震盪‰ ",
               type: "bar",
               baseValue: 0,
               styles: rangeBarStyles,
@@ -7689,20 +7702,21 @@
         calc: function (list, indicator) {
           const n0 = indicator && indicator.calcParams && indicator.calcParams[0];
           const n = Math.max(2, Math.min(200, Math.round(Number(n0) || 20)));
-          const pcts = [];
+          const pms = [];
           let sum = 0;
           return list.map(function (k, i) {
             const h = Number(k.high) || 0;
             const l = Number(k.low) || 0;
             const base = Number(k.close) || Number(k.open) || 0;
             const range = Math.max(0, h - l);
-            const pct = base > 0 ? (range / base) * 100 : 0;
-            pcts.push(pct);
-            sum += pct;
-            const out = { range: range, pct: pct };
+            // 千分比：振幅 ÷ 當根收盤 × 1000（老公 2026-12-24 指定用千分之一單位）
+            const pm = base > 0 ? (range / base) * 1000 : 0;
+            pms.push(pm);
+            sum += pm;
+            const out = { range: range, pm: pm };
             if (i >= n - 1) {
               out.ma = sum / n;
-              sum -= pcts[i - n + 1];
+              sum -= pms[i - n + 1];
             }
             return out;
           });
@@ -7714,19 +7728,19 @@
           const row = ind && ind.result && dataIdx >= 0 ? ind.result[dataIdx] : null;
           const k = ch && ch.kLineData;
           let range = row && row.range != null ? row.range : null;
-          let pct = row && row.pct != null ? row.pct : null;
+          let pm = row && row.pm != null ? row.pm : null;
           if (range == null && k) {
             const h = Number(k.high) || 0;
             const l = Number(k.low) || 0;
             const base = Number(k.close) || Number(k.open) || 0;
             range = Math.max(0, h - l);
-            pct = base > 0 ? (range / base) * 100 : 0;
+            pm = base > 0 ? (range / base) * 1000 : 0;
           }
           if (range == null) {
-            return { name: "震盪%", values: [] };
+            return { name: "震盪‰", values: [] };
           }
           const r0 = Math.round(Number(range) || 0);
-          const p0 = (Number(pct) || 0).toFixed(1);
+          const p0 = (Number(pm) || 0).toFixed(1);
           let color = "#888888";
           if (k) {
             if (k.close > k.open) color = "#d32f2f";
@@ -7736,16 +7750,16 @@
           const n = Math.max(2, Math.min(200, Math.round(Number(n0) || rangeMa.n || 20)));
           const values = [{
             title: "",
-            value: { text: r0 + "點 (" + p0 + "%)", color: color },
+            value: { text: r0 + "點 (" + p0 + "‰)", color: color },
           }];
           if (row && row.ma != null && isFinite(row.ma)) {
             const maColor = (ind.styles && ind.styles.lines && ind.styles.lines[0] && ind.styles.lines[0].color) || rangeMa.color || "#f59e0b";
             values.push({
               title: "MA" + n + " ",
-              value: { text: (Number(row.ma) || 0).toFixed(1) + "%", color: maColor },
+              value: { text: (Number(row.ma) || 0).toFixed(1) + "‰", color: maColor },
             });
           }
-          return { name: "震盪%", values: values };
+          return { name: "震盪‰", values: values };
         },
       });
       // 振幅（點）：每日「最高－最低」絕對值，每根一根柱子（2026-12-24 老公指定可切換）
@@ -7772,15 +7786,21 @@
           const n0 = indicator && indicator.calcParams && indicator.calcParams[0];
           const n = Math.max(2, Math.min(200, Math.round(Number(n0) || 20)));
           const amps = [];
-          let sum = 0;
+          let sum = 0, sumPm = 0;
           return list.map(function (k, i) {
             const amp = Math.max(0, (Number(k.high) || 0) - (Number(k.low) || 0));
-            amps.push(amp);
+            const base = Number(k.close) || Number(k.open) || 0;
+            // 千分比：振幅 ÷ 當根收盤 × 1000（老公 2026-12-24 指定用千分之一單位）
+            const pm = base > 0 ? (amp / base) * 1000 : 0;
+            amps.push({ amp: amp, pm: pm });
             sum += amp;
-            const out = { amp: amp };
+            sumPm += pm;
+            const out = { amp: amp, pm: pm };
             if (i >= n - 1) {
               out.ma = sum / n;
-              sum -= amps[i - n + 1];
+              out.maPm = sumPm / n;
+              sum -= amps[i - n + 1].amp;
+              sumPm -= amps[i - n + 1].pm;
             }
             return out;
           });
@@ -7794,6 +7814,11 @@
           let amp = row && row.amp != null ? Number(row.amp) : null;
           if (amp == null && k) amp = Math.max(0, (Number(k.high) || 0) - (Number(k.low) || 0));
           if (amp == null) return { name: "振幅", values: [] };
+          let pm = row && row.pm != null ? Number(row.pm) : null;
+          if (pm == null && k) {
+            const base = Number(k.close) || Number(k.open) || 0;
+            pm = base > 0 ? (amp / base) * 1000 : 0;
+          }
           let color = "#888888";
           if (k) {
             if (k.close > k.open) color = "#d32f2f";
@@ -7801,11 +7826,13 @@
           }
           const n0 = ind && ind.calcParams && ind.calcParams[0];
           const n = Math.max(2, Math.min(200, Math.round(Number(n0) || rangeMa.n || 20)));
-          const values = [{ title: "", value: { text: Math.round(amp) + "點", color: color } }];
+          const values = [{ title: "", value: { text: Math.round(amp) + "點 (" + (Number(pm) || 0).toFixed(1) + "‰)", color: color } }];
           if (row && row.ma != null && isFinite(row.ma)) {
+            const maTxt = Math.round(Number(row.ma)) + "點" +
+              (row.maPm != null && isFinite(row.maPm) ? " (" + Number(row.maPm).toFixed(1) + "‰)" : "");
             values.push({
               title: "MA" + n + " ",
-              value: { text: Math.round(Number(row.ma)) + "點", color: rangeMa.color },
+              value: { text: maTxt, color: rangeMa.color },
             });
           }
           return { name: "振幅", values: values };
@@ -7819,7 +7846,7 @@
       if (want) {
         ensureRangeIndicators();
         if (kRangePane && kRangePaneName !== wantName) {
-          // 切換單位（震盪% ↔ 振幅點）要重建圖層，klinecharts 不能原地換指標名
+          // 切換單位（震盪‰ ↔ 振幅點）要重建圖層，klinecharts 不能原地換指標名
           try { kchart.removeIndicator(kRangePane, kRangePaneName); } catch (e1) {
             try { kchart.removeIndicator(kRangePane); } catch (e2) {}
           }
@@ -9109,7 +9136,7 @@
     })();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.90";
+        const VER = "4.91";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
