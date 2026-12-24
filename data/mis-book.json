@@ -1,5 +1,5 @@
 {
- "fetchedAt": "2026-12-24 14:31:24",
+ "fetchedAt": "2026-12-24 14:59:27",
  "source": "TAIFEX MIS ws",
  "day": {
   "sym": "TXFA7-F",
@@ -16,7 +16,7 @@
    "CBidSize5": "2",
    "CAskSize5": "1",
    "CLastPrice": "38306.00",
-   "CTotalVolume": "46594",
+   "CTotalVolume": "82619",
    "CTime": "134500",
    "CDate": "20261224",
    "CBidPrice1": "38299.00",
@@ -29,7 +29,7 @@
    "CAskPrice4": "38319.00",
    "CBidPrice5": "38294.00"
   },
-  "ts": 1798093884360
+  "ts": 1798095567795
  },
  "night": {
   "sym": "TXFA7-M",
