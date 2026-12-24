@@ -1465,6 +1465,23 @@
       if (px < prevPx) return "dn";
       return prevDir || "";
     }
+    // 2026-12-24：明細的排序鍵改成「交易所成交時間」，不再用抵達時間。
+    // 原本 ts＝本機收到 frame 的時間、標籤却是 CTime，延遲送達的成交（例 19:10:54
+    // 到 19:11:09 才收到）會压在比它新的分鐘列上方，看起來像倒序。
+    // CTime 只在「最近 15 分鐘內、不超過現在 60 秒」時才信；舊快照／重播退回抵達時間。
+    function tickTsOf(ct, now) {
+      if (!ct || ct.length < 4) return now;
+      const hh = Number(ct.slice(0, 2)), mi = Number(ct.slice(2, 4));
+      const ss = ct.length >= 6 ? Number(ct.slice(4, 6)) : 0;
+      if (!(hh < 24 && mi < 60 && ss < 60)) return now;
+      const d = new Date(now);
+      d.setHours(hh, mi, ss, 0);
+      let t = d.getTime();
+      if (t - now > 6 * 3600e3) t -= 24 * 3600e3; // 夜盤跨午夜：23:5x 看成前一日
+      const diff = t - now;
+      if (diff > 60e3 || diff < -15 * 60e3) return now;
+      return t;
+    }
     // 1 分 K 回填的歷史列本身沒有方向，跟即時逐筆拼接後要重算一次，接縫那筆也才有色
     function recomputeTickDirs() {
       let prev = null, dir = "";
@@ -1524,6 +1541,8 @@
       tickSeededFor = sk;
       tickRows = tickRows.slice().concat(hist);
       if (tickRows.length > 400) tickRows.length = 400;
+      // 歷史與逐筆可能交錯（延遲送達的逐筆其成交時間會比某些分鐘列新）→ 一律照時間重排
+      tickRows.sort((a, b) => Number(b.ts) - Number(a.ts));
       recomputeTickDirs(); // 接縫處（最舊的即時逐筆）也要跟前一筆歷史比
       renderTicksAll();
     }
@@ -1555,17 +1574,21 @@
         const d = new Date(now);
         hm = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0") + ":" + String(d.getSeconds()).padStart(2, "0");
       }
-      const dir = tickDirOf(px, tickLastPx, tickLastDir);
-      if (dir) tickLastDir = dir;
-      tickLastPx = px;
-      tickRows.unshift({ hm: hm, px: px, qty: qty, dir: dir, ts: now });
+      const tsMs = tickTsOf(ct, now);
+      const rowObj = { hm: hm, px: px, qty: qty, dir: "", ts: tsMs };
+      let idx = 0;
+      while (idx < tickRows.length && Number(tickRows[idx].ts) >= tsMs) idx++; // 由新到舊找插入點
+      tickRows.splice(idx, 0, rowObj);
       if (tickRows.length > 400) tickRows.length = 400;
+      recomputeTickDirs(); // 顏色一律照「時間順序裡的上一筆」重算，延遲成交不會用錯基準
+      tickLastPx = tickRows.length ? tickRows[0].px : px;
       if (!body) return;
       if (body.firstElementChild && body.firstElementChild.classList.contains("tk-empty")) body.innerHTML = "";
       const row = document.createElement("div");
-      row.className = "tk-row " + dir;
+      row.className = "tk-row " + (rowObj.dir || "");
       row.innerHTML = "<span>" + hm + "</span><span>" + fmt(px) + "</span><span>" + (qty == null ? "—" : fmt(qty)) + "</span>";
-      body.insertBefore(row, body.firstChild);
+      const ref = body.children[Math.min(idx, body.children.length)] || null;
+      body.insertBefore(row, ref);
       while (body.children.length > 200) body.removeChild(body.lastChild);
     }
     function misOnQuote(vals, sym) {
@@ -8887,7 +8910,7 @@
     })();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.87";
+        const VER = "4.88";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
