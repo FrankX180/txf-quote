@@ -15,7 +15,6 @@ SECRETS = Path(
     or r"E:\_PluginTools\Memory\secrets\LLM_API_KEY.MD"
 )
 WORKER = Path(__file__).resolve().parents[1] / "worker" / "yahoo-quote.js"
-EMAIL = "217703555+FrankX180@users.noreply.github.com"
 AID = "a623d11cc8b419579d99db54c35b8d79"
 ZID_1985 = "39099a55a79cb78d956a71bba62dcf1c"
 ZID_BLOK = "6cfbdac4f878e0a2a442a0db39f59407"
@@ -67,6 +66,14 @@ def _secret_lookup(names):
     return None, None
 
 
+def cf_email():
+    """只有 Global API Key 模式需要；不寫死在公開 repo。"""
+    v = (os.environ.get("CLOUDFLARE_EMAIL") or "").strip() or _secret_lookup(["CLOUDFLARE_EMAIL", "CLOUDFLARE EMAIL"])[1]
+    if not v:
+        raise SystemExit("Global API Key needs CLOUDFLARE_EMAIL (env var or secrets file)")
+    return v
+
+
 def cf_key():
     global CF_MODE
     # scoped token 優先：CI 一律只給 CLOUDFLARE_API_TOKEN，不給 Global Key
@@ -98,7 +105,7 @@ def call(method, url, data=None, headers=None, raw=None):
     if CF_MODE == "token":
         h = {"Authorization": "Bearer " + key}
     else:
-        h = {"X-Auth-Email": EMAIL, "X-Auth-Key": key}
+        h = {"X-Auth-Email": cf_email(), "X-Auth-Key": key}
     if headers:
         h.update(headers)
     body = raw

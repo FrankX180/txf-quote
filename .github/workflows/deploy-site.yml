@@ -26,7 +26,10 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
+      # 取最新分支頭：排隊期間資料可能已更新，用觸發時的 sha 會把舊 data 蓋回線上
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }}
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"

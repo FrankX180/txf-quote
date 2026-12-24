@@ -721,9 +721,10 @@ async function maybeHealNightChips(env) {
   // ymd＝最近一個有夜盤的營業日（週二～五＝昨天、週六與週一＝上週五），不是單純減一天。
   const ymd = (() => {
     let d = new Date(now + 8 * 3600 * 1000 - 86400 * 1000);
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 15; i++) {
       const dow = d.getUTCDay(); // 0=Sun 6=Sat
-      if (dow !== 0 && dow !== 6) return d.toISOString().slice(0, 10).replace(/-/g, "");
+      // 休市日沒有夜盤（週五休市時，週六要認週四那段），連假最長抓 15 天
+      if (dow !== 0 && dow !== 6 && !isHolidayMs(d.getTime() - 8 * 3600 * 1000)) return d.toISOString().slice(0, 10).replace(/-/g, "");
       d = new Date(d.getTime() - 86400 * 1000);
     }
     return "";
@@ -1393,15 +1394,28 @@ function imb3YNum(v) {
   return Math.abs(n) < 1e6 ? Math.round(n * 1000) : Math.round(n);
 }
 
+// dayKey 之前最近的營業日（夜盤以開跑日為鍵）
+function prevTradeDayKey(dayKey) {
+  // 台北中午，避開時區換日
+  let ms = Date.UTC(+dayKey.slice(0, 4), +dayKey.slice(4, 6) - 1, +dayKey.slice(6, 8), 4);
+  for (let i = 0; i < 15; i++) {
+    ms -= 86400 * 1000;
+    const wd = TW_WD_FMT.format(new Date(ms));
+    if (wd !== "Sat" && wd !== "Sun" && !isHolidayMs(ms)) break;
+  }
+  const p = twParts(ms);
+  return p.y + p.mo + p.d;
+}
+
 // 日盤時 Yahoo 的 inMarket／outMarket 是「前一夜盤＋當日日盤」的全天累計，
 // 要扣掉同一交易日的前一夜盤末值，才會與夜盤一致地從 0 起算。
 async function imb3YahooNightBase(db, dayKey) {
   try {
     const row = await db
       .prepare(
-        "SELECT in20, out20 FROM imb3 WHERE session='night' AND day_key < ? ORDER BY day_key DESC, t DESC LIMIT 1"
+        "SELECT in20, out20 FROM imb3 WHERE session='night' AND day_key=? ORDER BY t DESC LIMIT 1"
       )
-      .bind(dayKey)
+      .bind(prevTradeDayKey(dayKey))
       .first();
     if (!row) return { in20: 0, out20: 0 };
     return { in20: Number(row.in20) || 0, out20: Number(row.out20) || 0 };
@@ -1455,7 +1469,7 @@ async function syncImb3Yahoo(env, rows, nowMs) {
         return { ok: false, reason: "base-gt-now", dayKey, sess };
       }
     } else {
-      // 查不到前一夜盤基期（Worker 昨夜沒跑到、或表被清）：不能靜默把全天累計寫進日盤，標待確認
+      // 查不到「前一營業日」夜盤基期（更早的夜盤不能拿來扣；Worker 昨夜沒跑到、或表被清）：不能靜默把全天累計寫進日盤，標待確認
       q = "partial";
     }
   }
@@ -1826,7 +1840,7 @@ async function fetchTmfOpenApiLatest() {
   const [instR, mktR] = await Promise.all([
     fetch(
       "https://openapi.taifex.com.tw/v1/MarketDataOfMajorInstitutionalTradersDetailsOfFuturesContractsBytheDate",
-      { headers: hdr }
+      { headers: hdr, signal: fetchSignal(UPSTREAM_TIMEOUT_MS) }
     ),
     fetch("https://openapi.taifex.com.tw/v1/DailyMarketReportFut", { headers: hdr, signal: fetchSignal(UPSTREAM_TIMEOUT_MS) }),
   ]);
@@ -2207,7 +2221,10 @@ export default {
 
     if (kind === "tmf") {
       try {
-        if (url.searchParams.get("import") === "1") {
+        // import／refresh 會打上游並寫 D1，只給帶 PROBE_KEY 的人；其他人拿一般讀取結果
+        const probeKeyT = String(env.PROBE_KEY || "");
+        const canWriteT = !!probeKeyT && url.searchParams.get("key") === probeKeyT;
+        if (canWriteT && url.searchParams.get("import") === "1") {
           const st = await importGithubTmf(env);
           const payload = await loadTmfPayload(env);
           return jsonResp({ ...payload, _import: st }, 200, {
@@ -2216,7 +2233,7 @@ export default {
             "Cloudflare-CDN-Cache-Control": "no-store",
           });
         }
-        if (url.searchParams.get("refresh") === "1") {
+        if (canWriteT && url.searchParams.get("refresh") === "1") {
           // days 直接決定對期交所的迴圈次數（每圈 2 個 POST）；不夾上限就是
           // 匿名 GET 換幾十個上游請求，最壞害 Worker 出口 IP 被 ban（2026-11-10 審查）
           const daysRaw = Number(url.searchParams.get("days") || 30);
@@ -2240,14 +2257,15 @@ export default {
           });
         }
         let payload = await loadTmfPayload(env);
-        if (!payload || !(payload.series && payload.series.length)) {
-          await refreshTmfRetail(env, 30);
-          payload = await loadTmfPayload(env);
-        }
-        if (payload && payload.series && payload.series.length < 200) {
+        // 匿名讀取不打期交所：快取空白或偏短時只併入自家 data/tmf_retail.json，10 分鐘最多一次
+        if (!payload || !payload.series || payload.series.length < 200) {
           try {
-            await importGithubTmf(env);
-            payload = await loadTmfPayload(env);
+            const last = await getHealState(env, "last_tmf_import");
+            if (!(last && (last.err || Date.now() - Number(last.ts) < 10 * 60 * 1000))) {
+              await setHealState(env, "last_tmf_import", Date.now(), "anon-read");
+              await importGithubTmf(env);
+              payload = await loadTmfPayload(env);
+            }
           } catch (e) {}
         }
         if (!payload) return jsonResp({ ok: false, reason: "empty" }, 404, { "Cache-Control": "no-store" });
