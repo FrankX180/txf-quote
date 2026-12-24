@@ -4105,7 +4105,7 @@
       return tdays.length ? tdays : [currentTradingDayKey()];
     }
 
-    // 走勢粒度：當日 1m｜2 日 5m｜3～5 日 15m
+    // 走勢粒度：當日 1m｜多日見 multiStepMs()｜重採樣只看 stepMs，不寫死日數
     function resampleBars(bars, stepMs) {
       const sampled = [];
       let cur = null;
@@ -4195,9 +4195,10 @@
         if (b.length >= 2) return b;
         return take(m15);
       }
-      // 2~5 日：统一 5m；5m 不足再退 15m，最后退 1m
-      const stepMs = 5 * 60 * 1000;
-      const primary = m5;
+      // 2~5 日：主體 5m，但要先降採樣到該日數的步長（見 multiStepMs）；
+      // 5m 不足再退 15m，最后退 1m
+      const stepMs = multiStepMs();
+      const primary = stepMs > 5 * 60000 ? resampleBars(m5, stepMs) : m5;
       const out = [];
       keep.slice().reverse().forEach((d) => {
         // keep 是交易日鍵（夜盤歸下一營業日）→ 列也必須用 barTradingDay 比，不可用夜盤開盤曆日 date
@@ -4299,11 +4300,20 @@
       if (hm >= 14 * 60 + 58) return dow >= 1 && dow <= 5 ? "night" : "closed";
       return "closed";
     }
+    // 多日折線步長：每點要跟 2 日（5 分）同一量級，否則日數一多，同一個畫布寬度裡就擠成一片
+    // （2026-12-24 老公：2 日密度剛好，3~5 日太密）。5 日 15 分 ≈ 480 點、4 日 10 分 ≈ 576 點，
+    // 都跟 2 日 5 分的 576 點同級；改這裡三個呼叫端（minuteSeries／fillMinutes／富台補洞）一起生效。
+    function multiStepMs() {
+      const n = daySpan < 2 ? 2 : daySpan;
+      if (n <= 2) return 5 * 60000;
+      if (n <= 4) return 10 * 60000;
+      return 15 * 60000;
+    }
     function chartStepMs() {
       const n = daySpan < 1 ? 1 : daySpan;
       if (n <= 1) return 60000;
-      // 多日統一 5 分（2 日原為 5 分、3~5 日原為 15 分）；與富台重採樣一致
-      return 5 * 60000;
+      // 多日：跟多日折線同一套步長，不再固定 5 分
+      return multiStepMs();
     }
     // 同盤內缺棒：用前收持平補點，避免走勢破圖；跨盤（午休／日夜）不補
     function fillMinutes(bars, stepOverride) {
@@ -4792,7 +4802,7 @@
         pts = sanitizeHistPts(pts);
         pts = relocHolidayNight(pts);
         if (twnAppend && twnAppend.length) {
-          const stepMs = 5 * 60000;
+          const stepMs = multiStepMs(); // 與折線同一套步長，粗細才一致
           // 富台補洞：只補台指無覆蓋的時段（連假整段如 10/09、以及夜盤尾端）；
           // 台指已覆蓋處不重疊，避免兩種源的位準差被讀成尖刺。
           let histT = pts.map((p) => p.time).sort((a, b) => a - b);
@@ -8843,7 +8853,7 @@
     })();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.81";
+        const VER = "4.82";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
