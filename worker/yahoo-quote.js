@@ -2257,14 +2257,15 @@ export default {
           });
         }
         let payload = await loadTmfPayload(env);
-        if (!payload || !(payload.series && payload.series.length)) {
-          await refreshTmfRetail(env, 30);
-          payload = await loadTmfPayload(env);
-        }
-        if (payload && payload.series && payload.series.length < 200) {
+        // 匿名讀取不打期交所：快取空白或偏短時只併入自家 data/tmf_retail.json，10 分鐘最多一次
+        if (!payload || !payload.series || payload.series.length < 200) {
           try {
-            await importGithubTmf(env);
-            payload = await loadTmfPayload(env);
+            const last = await getHealState(env, "last_tmf_import");
+            if (!(last && (last.err || Date.now() - Number(last.ts) < 10 * 60 * 1000))) {
+              await setHealState(env, "last_tmf_import", Date.now(), "anon-read");
+              await importGithubTmf(env);
+              payload = await loadTmfPayload(env);
+            }
           } catch (e) {}
         }
         if (!payload) return jsonResp({ ok: false, reason: "empty" }, 404, { "Cache-Control": "no-store" });
