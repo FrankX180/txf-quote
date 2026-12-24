@@ -5554,17 +5554,21 @@
     // K 圖高度上限（2026-12-24 老公回報「日K 座標軸整個跑出畫面」）：
     // 原本 K 模式高度固定等於「走勢圖＋五檔」，手機上會變成 826px（比螢幕還高），
     // 時間軸（X 軸）被推到畫面外、怎麼調都看不到。改成不超過可用畫面高度。
-    function clampKHeight(h, kh) {
+    function kHeightCap() {
       const vh = window.innerHeight || document.documentElement.clientHeight || 0;
-      if (!vh || !h) return h;
+      if (!vh) return 0;
       const anchor = $("sumline") || $("kWrap");
-      if (!anchor) return h;
+      if (!anchor) return 0;
       // 圖在「整頁」的絕對位置（含上方報價卡＋卡片內切換鈕／均價列）。
       // 只扣卡片內部標題列 → 桌機高度夠大時根本不會觸發，826px 照樣留著、底部時間軸被切
       // （2026-12-24 老公第二次回報「K 線圖還是整個超出畫面」）。
       const ab = anchor.getBoundingClientRect();
       const chartTop = Math.round(ab.bottom + (window.scrollY || 0) + 8);
-      const cap = Math.max(320, vh - chartTop - 12);
+      return Math.max(320, vh - chartTop - 12);
+    }
+    function clampKHeight(h) {
+      const cap = kHeightCap();
+      if (!cap) return h;
       return h > cap ? cap : h;
     }
     function refreshKExpandH() {
@@ -5582,7 +5586,9 @@
         // 寬螢幕五檔與圖同列並排時，卡片高度＝兩者取高，不再相加（2026-12-23 五檔右置）
         const wide = !!document.querySelector(".board .grid.b3");
         kExpandH = wide ? Math.max(ch, sh) : Math.round(ch + mt + sh);
-        kExpandH = clampKHeight(kExpandH, $("khost"));
+        // 寬版面 K 模式五檔是隱藏的（offsetHeight=0），max(ch,0) 會讓圖只剩 280px
+        if (kExpandH < 380) kExpandH = Math.min(kHeightCap() || 620, 620);
+        kExpandH = clampKHeight(kExpandH);
       }
       return kExpandH;
     }
@@ -9136,7 +9142,7 @@
     })();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.92";
+        const VER = "4.93";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
