@@ -478,6 +478,18 @@
       z-index: -1;
     }
     #kWrap { position: relative; width: 100%; }
+    /* 日振幅五級距統計（2026-12-24 老公指定：放在日K下方，級距／點數／計算說明） */
+    .ampstats { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
+    .ampstats[hidden] { display: none !important; }
+    .ampstats .amp-title { font-size: 13px; font-weight: 800; color: #111827; margin: 0 0 4px; }
+    .amp-t { width: 100%; border-collapse: collapse; font-size: 13px; table-layout: fixed; }
+    .amp-t th, .amp-t td { padding: 5px 4px; border-bottom: 1px solid #f3f4f6; text-align: left; vertical-align: top; }
+    .amp-t th { color: var(--muted); font-weight: 600; font-size: 12px; }
+    .amp-t td.amp-lab { font-weight: 700; white-space: nowrap; padding-left: 0; }
+    .amp-t td.amp-val { font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .amp-t td.amp-note { color: #4b5563; font-size: 12.5px; }
+    .amp-t col.c1 { width: 78px; }
+    .amp-t col.c2 { width: 96px; }
     #kMonthNote {
       position: absolute;
       left: 8px;
@@ -790,6 +802,7 @@
               <button class="chip" id="kiMa" data-ki="ma" type="button" title="均線 MA">MA</button>
               <button class="chip" id="kiFlip" data-ki="flip" type="button" title="翻亞當：以最後收盤為軸，把近 N 根 K 線上下鏡射並時間反轉，投影到未來">翻亞當(30,4)</button>
               <button class="chip" id="kiExt" data-ki="ext" type="button" title="均線以虛線延伸到未來（延伸段用翻亞當投影的 K 線計算）">均線延伸</button>
+              <button class="chip" id="kiAmp" data-ki="amp" type="button" title="副圖改畫每日振幅（當天最高－最低，單位點）">振幅</button>
               <button class="chip" id="kiGear" type="button" title="指標設定">⚙</button>
             </div>
           </div>
@@ -827,6 +840,14 @@
               </label>
             </div>
             <div id="kMonthNote">以結算日繪製月收盤日</div>
+          </div>
+          <div id="ampStats" class="ampstats" hidden>
+            <div class="amp-title" id="ampStatsTitle">日振幅五級距統計</div>
+            <table class="amp-t">
+              <colgroup><col class="c1" /><col class="c2" /><col /></colgroup>
+              <thead><tr><th>級距</th><th>點數</th><th>計算說明</th></tr></thead>
+              <tbody id="ampStatsBody"></tbody>
+            </table>
           </div>
         </div>
         <div class="side">
@@ -1057,6 +1078,7 @@
     let lineHit = null;
     let imbHit = null;
     let kRangePane = null;
+    let kRangePaneName = "";
     let rangeIndReady = false;
     const RANGE_MA_KEY = "txfRangeMa";
     let rangeMa = { n: 20, color: "#ff9600", width: 2 };
@@ -1101,10 +1123,17 @@
         },
       };
     }
+    // 副圖單位：預設震盪%（RANGE_AMP）；按「振幅」後改畫每日振幅點數（RANGE_PTS）
+    function rangePaneOpts() {
+      if (kInd && kInd.amp) {
+        return { name: "RANGE_PTS", calcParams: [rangeMa.n], styles: { lines: [rangeMaLineStyle()] } };
+      }
+      return rangeMaIndOpts();
+    }
     function applyRangeMaToChart() {
       if (!kchart || !kRangePane) return;
       try {
-        if (kchart.overrideIndicator) kchart.overrideIndicator(rangeMaIndOpts());
+        if (kchart.overrideIndicator) kchart.overrideIndicator(rangePaneOpts());
       } catch (e) {}
     }
     let lastTot = null;
@@ -5442,7 +5471,89 @@
       el.textContent = hasMonth ? "以結算日繪製月收盤日" : "月K資料缺";
       el.style.display = "block";
     }
+    // ===== 日振幅五級距統計（2026-12-24 老公指定，依圖片一表格）：近 20 個「已收盤」交易日的「最高－最低」 =====
+    // 今日盤中的 K 還在長（夜盤剛開可能只有幾十點），不能拿它當「最小振幅」，否則統計被盤中殘量拉歪
+    function ampStatsOf(n) {
+      // 盤中（日盤／夜盤）那一根 K 還在長，不能算進級距；收盤後當日已完成才納入
+      const liveOk = !marketOpen();
+      const bars = (dayBarsLive() || []).filter(function (b) {
+        if (!b) return false;
+        if (b.live && !liveOk) return false;
+        return isFinite(b.high) && isFinite(b.low) && Number(b.high) > 0 && Number(b.low) > 0 && Number(b.high) >= Number(b.low);
+      });
+      const list = bars.slice(-n);
+      if (list.length < 3) return null;
+      const items = list.map(function (b) {
+        return { amp: Number(b.high) - Number(b.low), key: ymdFromBar(b) };
+      });
+      const sum = items.reduce(function (a, x) { return a + x.amp; }, 0);
+      const avg = sum / items.length;
+      let mx = items[0], mn = items[0];
+      items.forEach(function (x) {
+        if (x.amp > mx.amp) mx = x;
+        if (x.amp < mn.amp) mn = x;
+      });
+      const bigs = items.filter(function (x) { return x.amp > avg; });
+      const smalls = items.filter(function (x) { return x.amp < avg; });
+      const mean = function (arr) {
+        return arr.length ? arr.reduce(function (a, x) { return a + x.amp; }, 0) / arr.length : null;
+      };
+      return {
+        n: items.length, sum: sum, avg: avg,
+        max: mx, min: mn,
+        big: mean(bigs), bigN: bigs.length,
+        small: mean(smalls), smallN: smalls.length,
+      };
+    }
+    function ampDateLabel(key) {
+      const s = String(key || "");
+      return s.length >= 8 ? s.slice(0, 4) + "/" + s.slice(4, 6) + "/" + s.slice(6, 8) : "—";
+    }
+    function syncAmpStats() {
+      const box = $("ampStats");
+      const body = $("ampStatsBody");
+      const title = $("ampStatsTitle");
+      if (!box || !body) return;
+      const show = chartMode === "k" && kInt === "d" && !oiChartActive;
+      if (!show) { box.hidden = true; return; }
+      const st = ampStatsOf(20);
+      if (!st) { box.hidden = true; return; }
+      box.hidden = false;
+      const sig = [st.n, Math.round(st.sum), Math.round(st.avg), Math.round(st.max.amp), st.max.key, Math.round(st.min.amp), st.min.key, st.bigN, st.smallN].join("|");
+      if (body.getAttribute("data-sig") === sig) return;
+      body.setAttribute("data-sig", sig);
+      const fmt = function (v) {
+        return v == null || !isFinite(Number(v)) ? "—" : Math.round(Number(v)).toLocaleString("en-US");
+      };
+      if (title) title.textContent = "日振幅五級距統計（近 " + st.n + " 個交易日）";
+      const rows = [
+        ["最大振幅", fmt(st.max.amp) + " 點", st.n + " 天內最大值（" + ampDateLabel(st.max.key) + "）"],
+        ["大振幅", fmt(st.big) + " 點", "高於平均的 " + st.bigN + " 天再平均"],
+        ["平均振幅", fmt(st.avg) + " 點", st.n + " 天振幅總和（" + fmt(st.sum) + " 點）÷ " + st.n],
+        ["小振幅", fmt(st.small) + " 點", "低於平均的 " + st.smallN + " 天再平均"],
+        ["最小振幅", fmt(st.min.amp) + " 點", st.n + " 天內最小值（" + ampDateLabel(st.min.key) + "）"],
+      ];
+      body.innerHTML = rows.map(function (r) {
+        return '<tr><td class="amp-lab">' + r[0] + '</td><td class="amp-val">' + r[1] + '</td><td class="amp-note">' + r[2] + '</td></tr>';
+      }).join("");
+    }
     let kExpandH = 0;
+    // K 圖高度上限（2026-12-24 老公回報「日K 座標軸整個跑出畫面」）：
+    // 原本 K 模式高度固定等於「走勢圖＋五檔」，手機上會變成 826px（比螢幕還高），
+    // 時間軸（X 軸）被推到畫面外、怎麼調都看不到。改成不超過可用畫面高度。
+    function clampKHeight(h, kh) {
+      const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+      if (!vh || !h) return h;
+      // 用均價列（圖上方最後一列）量「圖上方占掉多少」，不隨捲動漂移、khost 隱藏時照樣量得到
+      const anchor = $("sumline") || $("kWrap");
+      const card = kh && kh.closest ? kh.closest(".card") : null;
+      if (!anchor) return h;
+      const ab = anchor.getBoundingClientRect();
+      const cb = card ? card.getBoundingClientRect() : null;
+      const above = Math.max(0, Math.round((ab.bottom - (cb ? cb.top : ab.top)) + 6));
+      const cap = Math.max(360, vh - above - 28);
+      return h > cap ? cap : h;
+    }
     function refreshKExpandH() {
       const side = document.querySelector(".board .side");
       const chart = $("chart");
@@ -5458,6 +5569,7 @@
         // 寬螢幕五檔與圖同列並排時，卡片高度＝兩者取高，不再相加（2026-12-23 五檔右置）
         const wide = !!document.querySelector(".board .grid.b3");
         kExpandH = wide ? Math.max(ch, sh) : Math.round(ch + mt + sh);
+        kExpandH = clampKHeight(kExpandH, $("khost"));
       }
       return kExpandH;
     }
@@ -5696,6 +5808,7 @@
       const kw = $("kWrap");
       if (kw) kw.style.display = lineOn ? "none" : "block";
       syncKMonthNote();
+      try { syncAmpStats(); } catch (e) {}
       if (!lineOn) {
         renderK(!!forceFit);
         syncDeductMarks(true);
@@ -7158,12 +7271,12 @@
     // 均線延伸：真實 K ＋ 投影 K 串起來重算 SMA，從最後一根真實 K 起畫虛線。
     const KIND_KEY = "txfKInd";
     const KIND_MA_COLORS = ["#935EBD", "#FF9600"];
-    let kInd = { ma: true, flip: true, ext: true, n: 30, bw: 4, p1: 9, p2: 36 };
+    let kInd = { ma: true, flip: true, ext: true, amp: false, n: 30, bw: 4, p1: 9, p2: 36 };
     (function loadKInd() {
       try {
         const o = JSON.parse(localStorage.getItem(KIND_KEY) || "null");
         if (!o) return;
-        ["ma", "flip", "ext"].forEach(function (k) { if (typeof o[k] === "boolean") kInd[k] = o[k]; });
+        ["ma", "flip", "ext", "amp"].forEach(function (k) { if (typeof o[k] === "boolean") kInd[k] = o[k]; });
         const rg = function (v, a, b, d) { v = Math.round(Number(v)); return v >= a && v <= b ? v : d; };
         kInd.n = rg(o.n, 1, 60, 30);
         kInd.bw = rg(o.bw, 1, 24, 4);
@@ -7465,6 +7578,7 @@
     function syncKIndUi() {
       const set = function (id, on) { const b = $(id); if (b) b.classList.toggle("on", !!on); };
       set("kiMa", kInd.ma); set("kiFlip", kInd.flip); set("kiExt", kInd.ext && kInd.ma);
+      set("kiAmp", kInd.amp);
       const ext = $("kiExt"); if (ext) ext.classList.toggle("dim", kInd.ext && !kInd.ma);
       const f = $("kiFlip"); if (f) f.textContent = "翻亞當(" + kInd.n + "," + kInd.bw + ")";
       const ma = $("kiMa"); if (ma) ma.textContent = "MA";
@@ -7489,6 +7603,7 @@
           const k = b.getAttribute("data-ki");
           kInd[k] = !kInd[k];
           saveKInd();
+          if (k === "amp") syncKRangePanes();
           kIndRefit();
         });
       });
@@ -7633,29 +7748,105 @@
           return { name: "震盪%", values: values };
         },
       });
+      // 振幅（點）：每日「最高－最低」絕對值，每根一根柱子（2026-12-24 老公指定可切換）
+      klinecharts.registerIndicator({
+        name: "RANGE_PTS",
+        shortName: "振幅",
+        series: "normal",
+        precision: 0,
+        minValue: 0,
+        calcParams: [20],
+        styles: { lines: [rangeMaLineStyle()] },
+        figures: [
+          { key: "amp", title: "振幅 ", type: "bar", baseValue: 0, styles: rangeBarStyles },
+          { key: "ma", title: "MA: ", type: "line" },
+        ],
+        regenerateFigures: function (params) {
+          const n = (params && params[0]) || 20;
+          return [
+            { key: "amp", title: "振幅 ", type: "bar", baseValue: 0, styles: rangeBarStyles },
+            { key: "ma", title: "MA" + n + ": ", type: "line" },
+          ];
+        },
+        calc: function (list, indicator) {
+          const n0 = indicator && indicator.calcParams && indicator.calcParams[0];
+          const n = Math.max(2, Math.min(200, Math.round(Number(n0) || 20)));
+          const amps = [];
+          let sum = 0;
+          return list.map(function (k, i) {
+            const amp = Math.max(0, (Number(k.high) || 0) - (Number(k.low) || 0));
+            amps.push(amp);
+            sum += amp;
+            const out = { amp: amp };
+            if (i >= n - 1) {
+              out.ma = sum / n;
+              sum -= amps[i - n + 1];
+            }
+            return out;
+          });
+        },
+        createTooltipDataSource: function (params) {
+          const ch = params && params.crosshair;
+          const ind = params && params.indicator;
+          const dataIdx = ch && ch.dataIndex != null ? ch.dataIndex : -1;
+          const row = ind && ind.result && dataIdx >= 0 ? ind.result[dataIdx] : null;
+          const k = ch && ch.kLineData;
+          let amp = row && row.amp != null ? Number(row.amp) : null;
+          if (amp == null && k) amp = Math.max(0, (Number(k.high) || 0) - (Number(k.low) || 0));
+          if (amp == null) return { name: "振幅", values: [] };
+          let color = "#888888";
+          if (k) {
+            if (k.close > k.open) color = "#d32f2f";
+            else if (k.close < k.open) color = "#1b8a3e";
+          }
+          const n0 = ind && ind.calcParams && ind.calcParams[0];
+          const n = Math.max(2, Math.min(200, Math.round(Number(n0) || rangeMa.n || 20)));
+          const values = [{ title: "", value: { text: Math.round(amp) + "點", color: color } }];
+          if (row && row.ma != null && isFinite(row.ma)) {
+            values.push({
+              title: "MA" + n + " ",
+              value: { text: Math.round(Number(row.ma)) + "點", color: rangeMa.color },
+            });
+          }
+          return { name: "振幅", values: values };
+        },
+      });
     }
     function syncKRangePanes() {
       if (!kchart) return;
       const want = !oiChartActive && chartMode === "k" && (kInt === "d" || kInt === "w" || kInt === "m");
+      const wantName = kInd.amp ? "RANGE_PTS" : "RANGE_AMP";
       if (want) {
         ensureRangeIndicators();
+        if (kRangePane && kRangePaneName !== wantName) {
+          // 切換單位（震盪% ↔ 振幅點）要重建圖層，klinecharts 不能原地換指標名
+          try { kchart.removeIndicator(kRangePane, kRangePaneName); } catch (e1) {
+            try { kchart.removeIndicator(kRangePane); } catch (e2) {}
+          }
+          kRangePane = null;
+          kRangePaneName = "";
+        }
         if (!kRangePane) {
           try {
-            kRangePane = kchart.createIndicator(rangeMaIndOpts(), false, { height: 96 });
+            kRangePane = kchart.createIndicator(rangePaneOpts(), false, { height: 96 });
+            kRangePaneName = wantName;
+            applyRangeMaToChart();
           } catch (e) {
             try {
-              kRangePane = kchart.createIndicator("RANGE_AMP", false, { height: 96 });
+              kRangePane = kchart.createIndicator(wantName, false, { height: 96 });
+              kRangePaneName = wantName;
               applyRangeMaToChart();
-            } catch (e2) { kRangePane = null; }
+            } catch (e2) { kRangePane = null; kRangePaneName = ""; }
           }
         } else {
           applyRangeMaToChart();
         }
       } else if (kRangePane) {
-        try { kchart.removeIndicator(kRangePane, "RANGE_AMP"); } catch (e1) {
+        try { kchart.removeIndicator(kRangePane, kRangePaneName || "RANGE_AMP"); } catch (e1) {
           try { kchart.removeIndicator(kRangePane); } catch (e2) {}
         }
         kRangePane = null;
+        kRangePaneName = "";
       }
     }
     let kViewSig = "";
@@ -8273,6 +8464,9 @@
       if (kir) kir.hidden = !kOn;
       if (!kOn) { const kp = $("kIndPop"); if (kp) kp.hidden = true; }
       const showRangeMa = !oiChartActive && kOn && (kInt === "d" || kInt === "w" || kInt === "m");
+      // 振幅副圖只在日／週／月 K 有副圖可切（分K 沒這個 pane，不顯不騙）
+      const ampChip = $("kiAmp");
+      if (ampChip) ampChip.hidden = !showRangeMa;
       const gear = $("rangeMaGear");
       const pop = $("rangeMaPop");
       if (gear) gear.hidden = !showRangeMa;
@@ -8915,7 +9109,7 @@
     })();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.89";
+        const VER = "4.90";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
