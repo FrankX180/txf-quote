@@ -4660,12 +4660,21 @@
               return { time: p[0], px: px, rawPx: Number(p[1]), vol: 1, open: px, high: px, low: px, close: px, twn: true };
             });
           if (daySpan < 2) {
-            // 當日：顯示「最近一場」SGX 盤別——以最新資料點的盤別為準，
-            // 週末／假日休市時自然指向上一場（例：週六早上＝週五夜盤）；不再挑「最長」而誤選到好幾天前
-            const wantSess = twnSessOfTs(raw[raw.length - 1][0]);
-            let seg = null;
-            for (const s of segs) {
-              if (twnSessOfTs(s[0][0]) === wantSess) seg = s; // 取最後（最近）一段
+            // 當日：本場（同一個開盤時刻）內的點全部合併成一段。
+            // 2026-12-26 實例：SGX 假期夜盤成交極稀（22:19→00:49 空 2.5 小時），segs 依 30 分間隙
+            // 被切成多片，原本只取最後一片 → 圖上只剩 1 個點，看起來像資料掉了。
+            const lastTs = raw[raw.length - 1][0];
+            const wantSess = twnSessOfTs(lastTs);
+            const wantStart = twnSessStartTs(lastTs);
+            const same = raw.filter(
+              (p) => twnSessOfTs(p[0]) === wantSess && twnSessStartTs(p[0]) === wantStart
+            );
+            let seg = same.length ? same : null;
+            if (!seg) {
+              // 本場一點都沒有（極端）→ 退回最後一片
+              for (const s of segs) {
+                if (twnSessOfTs(s[0][0]) === wantSess) seg = s;
+              }
             }
             if (!seg) seg = segs[segs.length - 1];
             const tpts = toPts(seg);
@@ -6283,6 +6292,16 @@
         ctx.textAlign = "right";
         ctx.textBaseline = "alphabetic";
         ctx.fillText("富台模擬走勢", w - padR, padT + 12);
+        // 最後成交超過 20 分（TV 10 分延遲＋5 分抓取的正常範圍之外）就明說無新成交，
+        // 不然假期夜盤成交稀疏時會让人誤以為是抓取壞掉（2026-12-26 老公回報）
+        const hb = twnHist && Array.isArray(twnHist.bars) ? twnHist.bars : null;
+        const lastHB = hb && hb.length ? Number(hb[hb.length - 1][0]) * 1000 : 0;
+        if (lastHB && Date.now() - lastHB > 20 * 60000) {
+          const ld = new Date(lastHB);
+          const hm2 = String(ld.getHours()).padStart(2, "0") + ":" + String(ld.getMinutes()).padStart(2, "0");
+          ctx.font = "10px sans-serif";
+          ctx.fillText("無新成交・最後 " + (ld.getMonth() + 1) + "/" + ld.getDate() + " " + hm2, w - padR, padT + 25);
+        }
         ctx.restore();
       } else if (multi) {
         const fi = pts.findIndex((p) => p.twn);
@@ -9142,7 +9161,7 @@
     })();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.93";
+        const VER = "4.94";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
