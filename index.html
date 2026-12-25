@@ -6000,19 +6000,21 @@
           const d0 = pts[1].time - pts[0].time;
           if (d0 > 0) step = Math.max(step, d0);
         }
-        // 午休約 75 分、夜→日約 3.75 時；門檻 45 分即可切開跨盤，又不會因 7 分缺棒破圖
-        gap = Math.max(step * 3, 45 * 60000);
+        // 午休約 75 分、夜→日約 3.75 時；門檻 45 分即可切開跨盤，又不會因 7 分缺棒破圖。
+        // 富台模擬（twnSim）固定 45 分：稀疏成交時 pts 首兩點間距可能很大（例 13:50→14:22 = 32 分），
+        // step*3 會被放大到 96 分，把「真的沒成交」的空洞連成假線（2026-12-26）。
+        gap = twnSim ? 45 * 60000 : Math.max(step * 3, 45 * 60000);
       }
       const runs = [];
       let run = [];
       for (let i = 0; i < pts.length; i++) {
         if (i && (pts[i].brk || (pts[i].time && pts[i - 1].time && pts[i].time - pts[i - 1].time > gap))) {
-          if (run.length >= 2) runs.push(run);
+          if (run.length) runs.push(run);
           run = [];
         }
         run.push({ x: xAtI(i, pts[i].time), y: yAt(pts[i].px), px: pts[i].px, twn: !!pts[i].twn });
       }
-      if (run.length >= 2) runs.push(run);
+      if (run.length) runs.push(run);
 
       // 漸層填色（當日與 2～5 日都要）：基準以上紅、以下綠，以收盤價走勢當邊界（老公 2026-12-11）
       // 必須畫在高低線之前，否則會把線蓋淡
@@ -6086,6 +6088,14 @@
           seg.forEach((p, i) => { if (i) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y); });
           ctx.strokeStyle = TWN_COLOR;
           ctx.stroke();
+          // 孤立單點（前後缺口超過斷線門檻，例：假期夜盤稀疏成交只剩零星幾根）畫成圓點：
+          // 單點只有 moveTo 不產生任何像素，最後成交價會在圖上憑空消失（2026-12-26）
+          if (seg.length === 1) {
+            ctx.beginPath();
+            ctx.arc(seg[0].x, seg[0].y, 2.4, 0, Math.PI * 2);
+            ctx.fillStyle = TWN_COLOR;
+            ctx.fill();
+          }
           return;
         }
         for (let i = 1; i < seg.length; i++) {
@@ -9161,7 +9171,7 @@
     })();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.94";
+        const VER = "4.95";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
