@@ -589,18 +589,15 @@
     .twnbasis { display: inline-block; margin-top: 2px; font-size: 11px; color: #9ca3af; font-weight: 400; letter-spacing: 0; }
 .twnage { display: inline-block; margin-left: 4px; padding: 0 4px; border-radius: 3px; font-size: 10px; font-weight: 400; color: #9ca3af; background: rgba(156,163,175,.14); }
 .twnage.stale { color: #f59e0b; background: rgba(245,158,11,.14); }
-    /* 量能條＝細長橫條（2026-12-27 老公：要更長，左側也要頂到底）：
-       條鋪在「數量＋條」整格底下，長度從列的最外緣算起；數字用白底小標籤壓在上面 */
-    .ob td.qv, .ob td.qa { position: relative; padding: 0; }
-    .ob td.qv .szbar, .ob td.qa .szbar {
-      position: absolute; top: 50%; transform: translateY(-50%);
-      height: 12px; border-radius: 1px; background: var(--dn); max-width: 100%;
-    }
-    .ob td.qv .szbar { right: 0; background: var(--up); }
-    .ob td.qa .szbar { left: 0; }
-    .ob td.qv .q, .ob td.qa .q { position: relative; z-index: 1; display: inline-block; padding: 0 4px; background: #fff; line-height: 1.5; }
-    .ob td.qv .q { margin-left: 2px; text-align: left; }
-    .ob td.qa .q { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); }
+    /* 量能條＝細長橫條（2026-12-27 老公：條不要穿過數字，剛好頂到數字的右邊就好）：
+       寫法＝[數量][長條軌道]，長條長度是「軌道」的百分比，100% 時左緣剛好貼著數字右緣 */
+    .ob td.qv, .ob td.qa { padding: 0; }
+    .ob .qrow { display: flex; align-items: center; gap: 0; }
+    .ob .qrow .q { flex: 0 0 auto; padding: 0 2px; line-height: 1.4; }
+    .ob .qrow .trk { position: relative; flex: 1 1 auto; height: 12px; min-width: 0; }
+    .ob .qrow .szbar { position: absolute; top: 0; height: 12px; border-radius: 1px; }
+    .ob td.qv .qrow .szbar { right: 0; background: var(--up); }
+    .ob td.qa .qrow .szbar { left: 0; background: var(--dn); }
     .ob .rng { white-space: nowrap; }
     .ob .rng .pct { font-style: normal; }
     /* 三欄版面（五檔欄只有 252px）塞不下百分比：只留「震幅845點」 */
@@ -2428,10 +2425,10 @@
         const bw = Math.round((bs / maxSz) * 100);
         const aw = Math.round((asz / maxSz) * 100);
         ob += `<tr>
-          <td class="qv" colspan="2"><span class="q bid">${fmt(x["CBidSize" + i])}</span><span class="szbar" style="width:${bw}%"></span></td>
+          <td class="qv" colspan="2"><div class="qrow"><span class="q bid">${fmt(x["CBidSize" + i])}</span><span class="trk"><i class="szbar" style="width:${bw}%"></i></span></div></td>
           <td class="pxb">${fmt(x["CBidPrice" + i])}</td>
           <td class="pxa">${fmt(x["CAskPrice" + i])}</td>
-          <td class="qa" colspan="2"><span class="q ask">${fmt(x["CAskSize" + i])}</span><span class="szbar" style="width:${aw}%"></span></td>
+          <td class="qa" colspan="2"><div class="qrow"><span class="trk"><i class="szbar" style="width:${aw}%"></i></span><span class="q ask">${fmt(x["CAskSize" + i])}</span></div></td>
         </tr>`;
       });
       }
@@ -9186,7 +9183,7 @@
     })();
     (function purgeOldMinCache() {
       try {
-        const VER = "5.01";
+        const VER = "5.02";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
