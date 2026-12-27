@@ -594,8 +594,7 @@
     .ob td.bar-bid, .ob td.bar-ask { padding: 0; }
     .szbar { display: block; height: 12px; border-radius: 1px; background: var(--dn); max-width: 100%; }
     .szbar.r { background: var(--up); margin-left: auto; }
-    .ob .rng { white-space: normal; line-height: 1.15; }
-    .ob .rng .src { display: block; font-style: normal; font-size: 11px; font-weight: 600; color: var(--muted); }
+    .ob .rng { white-space: nowrap; }
     .foot {
       display: flex;
       align-items: flex-end;
@@ -2400,8 +2399,8 @@
       const ampTxt = amp == null ? "" : ("震幅" + Math.round(amp) + "點(" + (ampPct == null ? "—" : ampPct.toFixed(1) + "%") + ")");
       // 五檔來源標示（單一真相）：MIS 官方快照／待即時源／正常
       const noBook = bookSrc === "none";
-      const bookNote = bookSrc === "mis" ? (obAged ? "・官方五檔（收盤快照）" : "") : "";
-      ob += `<tr><td class="lab bid"></td><td></td><td class="pxb">買價</td><td class="pxa">賣價</td><td colspan="2" class="rng">${ampTxt}${bookNote ? `<i class="src">${bookNote}</i>` : ""}</td></tr>`;
+      // 2026-12-27 老公：這句「官方五檔（收盤快照）」不需要，整句拿掉（震幅也只留一行）
+      ob += `<tr><td class="lab bid"></td><td></td><td class="pxb">買價</td><td class="pxa">賣價</td><td colspan="2" class="rng">${ampTxt}</td></tr>`;
       if (noBook) {
         // 沒有可採信的同源五檔時，不畫五行空表，直接說清楚為什麼（避免與主價打架）
         const gapTxt = obBookReject && (obBookReject.bid1 != null || obBookReject.ask1 != null) && last != null
@@ -9178,7 +9177,7 @@
     })();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.98";
+        const VER = "4.99";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
