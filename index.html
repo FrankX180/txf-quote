@@ -595,6 +595,9 @@
     .szbar { display: block; height: 12px; border-radius: 1px; background: var(--dn); max-width: 100%; }
     .szbar.r { background: var(--up); margin-left: auto; }
     .ob .rng { white-space: nowrap; }
+    .ob .rng .pct { font-style: normal; }
+    /* 三欄版面（五檔欄只有 252px）塞不下百分比：只留「震幅845點」 */
+    .board .grid.b3 .ob .rng .pct { display: none; }
     .foot {
       display: flex;
       align-items: flex-end;
@@ -2396,7 +2399,8 @@
       let ob = `<colgroup><col class="c-qty"><col class="c-bar"><col class="c-px"><col class="c-px"><col class="c-bar"><col class="c-qty"></colgroup>`;
       const amp = (highPx != null && lowPx != null) ? Math.abs(highPx - lowPx) : null;
       const ampPct = (amp != null && openPx) ? (amp / openPx) * 100 : null;
-      const ampTxt = amp == null ? "" : ("震幅" + Math.round(amp) + "點(" + (ampPct == null ? "—" : ampPct.toFixed(1) + "%") + ")");
+      const ampTxt = amp == null ? "" :
+        ("震幅" + Math.round(amp) + "點" + (ampPct == null ? '<i class="pct">(—)</i>' : '<i class="pct">(' + ampPct.toFixed(1) + "%)</i>"));
       // 五檔來源標示（單一真相）：MIS 官方快照／待即時源／正常
       const noBook = bookSrc === "none";
       // 2026-12-27 老公：這句「官方五檔（收盤快照）」不需要，整句拿掉（震幅也只留一行）
@@ -9177,7 +9181,7 @@
     })();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.99";
+        const VER = "5.00";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
