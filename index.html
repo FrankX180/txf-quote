@@ -9183,7 +9183,7 @@
     })();
     (function purgeOldMinCache() {
       try {
-        const VER = "5.02";
+        const VER = "5.03";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
@@ -9403,6 +9403,20 @@
 
     // 開頁先讓成交明細的空白字正確：休市／收盤＝「已收盤」，盤中才是「等待成交…」
     try { renderTicksAll(); } catch (e) {}
+
+    // 富台歷史存檔（data/twn-hist.json）預抓（2026-12-27 老公：切 3～5 日不要 LAG）。
+    // 以前只有假日模擬或按下多日頁才會載，第一次點 3 日要等整包下載；改成開頁閒置時先抓好，
+    // 之後點 2～5 日直接用快取的 twnHist（gh 帶 ETag，沒變就 304，不會重複下載）。
+    (function prefetchTwnHist() {
+      const run = () => {
+        if (twnHist) return Promise.resolve();
+        return loadTwnHist().then(function () {
+          if (twnHist && chartMode === "line" && daySpan >= 2) { try { draw(); } catch (e) {} }
+        }).catch(function () {});
+      };
+      if (window.requestIdleCallback) requestIdleCallback(run, { timeout: 2500 });
+      else setTimeout(run, 800);
+    })();
   </script>
 </body>
 </html>
