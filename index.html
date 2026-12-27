@@ -595,7 +595,7 @@
     .ob td.bar-bid { background-image: linear-gradient(to left, var(--up) 0, var(--up) var(--w, 0%), transparent var(--w, 0%)); }
     .ob td.bar-ask { background-image: linear-gradient(to right, var(--dn) 0, var(--dn) var(--w, 0%), transparent var(--w, 0%)); }
     .ob .rng { white-space: normal; line-height: 1.15; }
-    .ob .rng .src { display: block; font-size: 11px; font-weight: 600; color: var(--muted); }
+    .ob .rng .src { display: block; font-style: normal; font-size: 11px; font-weight: 600; color: var(--muted); }
     .foot {
       display: flex;
       align-items: flex-end;
@@ -9178,7 +9178,7 @@
     })();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.96";
+        const VER = "4.97";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
