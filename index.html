@@ -541,7 +541,7 @@
     .ob .bar-ask { text-align: left; }
     .ob .pxb { color: var(--up); text-align: right; white-space: nowrap; font-size: 14px; font-weight: 700; }
     .ob .pxa { color: var(--dn); text-align: left; white-space: nowrap; font-size: 14px; font-weight: 700; }
-    .ob .rng { text-align: right; font-size: 12px; font-weight: 700; color: #374151; white-space: nowrap; }
+    .ob .rng { text-align: right; font-size: 12px; font-weight: 700; color: #374151; }
     .ob .obnone { text-align: center; padding: 12px 6px; font-size: 12.5px; font-weight: 700; color: #374151; }
     .ob .obnone .sub { display: block; margin-top: 4px; font-size: 11.5px; font-weight: 400; color: var(--muted); white-space: normal; }
     .bar-wrap {
@@ -589,8 +589,13 @@
     .twnbasis { display: inline-block; margin-top: 2px; font-size: 11px; color: #9ca3af; font-weight: 400; letter-spacing: 0; }
 .twnage { display: inline-block; margin-left: 4px; padding: 0 4px; border-radius: 3px; font-size: 10px; font-weight: 400; color: #9ca3af; background: rgba(156,163,175,.14); }
 .twnage.stale { color: #f59e0b; background: rgba(245,158,11,.14); }
-    .szbar { display: block; height: 14px; background: var(--dn); max-width: 100%; }
-    .szbar.r { background: var(--up); margin-left: auto; }
+    .ob td.bar-bid, .ob td.bar-ask { padding: 0; }
+    /* 量能條頂滿整列（2026-12-24 老公：最左邊 21 那格應該頂到底）：
+       原本是 14px 高的 span 浮在列中間，現在改用儲存格背景漸層，自動填滿列高 */
+    .ob td.bar-bid { background-image: linear-gradient(to left, var(--up) 0, var(--up) var(--w, 0%), transparent var(--w, 0%)); }
+    .ob td.bar-ask { background-image: linear-gradient(to right, var(--dn) 0, var(--dn) var(--w, 0%), transparent var(--w, 0%)); }
+    .ob .rng { white-space: normal; line-height: 1.15; }
+    .ob .rng .src { display: block; font-size: 11px; font-weight: 600; color: var(--muted); }
     .foot {
       display: flex;
       align-items: flex-end;
@@ -876,7 +881,7 @@
           <!-- 成交明細（MIS 推流逐筆；2026-12-23 老公指定放五檔下方空白） -->
           <div class="ticks" id="ticks">
             <div class="tk-head"><span>時間</span><span>成交</span><span>口數</span></div>
-            <div class="tk-body" id="tkBody"><div class="tk-empty">等待成交…</div></div>
+            <div class="tk-body" id="tkBody"><div class="tk-empty">連線中…</div></div>
           </div>
         </div>
       </div>
@@ -1531,10 +1536,12 @@
       }
       tickLastDir = dir; // 接回即時逐筆的方向來源，避免重算後兩套判斷打架
     }
+    // 成交明細空白狀態：收盤（休市）就講「已收摎」，盤中才說等待成交
+    function tkEmptyText() { return marketOpen() ? "等待成交…" : "已收盤"; }
     function renderTicksAll() {
       const body = $("tkBody");
       if (!body) return;
-      if (!tickRows.length) { body.innerHTML = '<div class="tk-empty">等待成交…</div>'; return; }
+      if (!tickRows.length) { body.innerHTML = '<div class="tk-empty">' + tkEmptyText() + '</div>'; return; }
       let html = "";
       for (let i = 0; i < Math.min(tickRows.length, 200); i++) {
         const r = tickRows[i];
@@ -1590,7 +1597,7 @@
       if (tickSessKey !== sk) {
         tickSessKey = sk; tickRows = []; tickBaseTot = null; tickLastPx = null; tickLastDir = "";
         tickSeededFor = null; // 讓明細歷史（1 分 K 垫底）重新填一次
-        if (body) body.innerHTML = '<div class="tk-empty">等待成交…</div>';
+        if (body) body.innerHTML = '<div class="tk-empty">' + tkEmptyText() + '</div>';
       }
       const px = n(f.CLastPrice);
       if (px == null) return;
@@ -2394,7 +2401,7 @@
       // 五檔來源標示（單一真相）：MIS 官方快照／待即時源／正常
       const noBook = bookSrc === "none";
       const bookNote = bookSrc === "mis" ? (obAged ? "・官方五檔（收盤快照）" : "") : "";
-      ob += `<tr><td class="lab bid"></td><td></td><td class="pxb">買價</td><td class="pxa">賣價</td><td colspan="2" class="rng">${ampTxt}${bookNote}</td></tr>`;
+      ob += `<tr><td class="lab bid"></td><td></td><td class="pxb">買價</td><td class="pxa">賣價</td><td colspan="2" class="rng">${ampTxt}${bookNote ? `<i class="src">${bookNote}</i>` : ""}</td></tr>`;
       if (noBook) {
         // 沒有可採信的同源五檔時，不畫五行空表，直接說清楚為什麼（避免與主價打架）
         const gapTxt = obBookReject && (obBookReject.bid1 != null || obBookReject.ask1 != null) && last != null
@@ -2412,10 +2419,10 @@
         const aw = Math.round((asz / maxSz) * 100);
         ob += `<tr>
           <td class="qty bid">${fmt(x["CBidSize" + i])}</td>
-          <td class="bar-bid"><span class="szbar r" style="width:${bw}%"></span></td>
+          <td class="bar-bid" style="--w:${bw}%"></td>
           <td class="pxb">${fmt(x["CBidPrice" + i])}</td>
           <td class="pxa">${fmt(x["CAskPrice" + i])}</td>
-          <td class="bar-ask"><span class="szbar" style="width:${aw}%"></span></td>
+          <td class="bar-ask" style="--w:${aw}%"></td>
           <td class="qty ask">${fmt(x["CAskSize" + i])}</td>
         </tr>`;
       });
@@ -9171,7 +9178,7 @@
     })();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.95";
+        const VER = "4.96";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
@@ -9388,6 +9395,9 @@
         if (e.key === "ArrowRight") { apply(cur + STEP, true); e.preventDefault(); }
       });
     })();
+
+    // 開頁先讓成交明細的空白字正確：休市／收盤＝「已收盤」，盤中才是「等待成交…」
+    try { renderTicksAll(); } catch (e) {}
   </script>
 </body>
 </html>
