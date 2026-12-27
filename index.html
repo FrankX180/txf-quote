@@ -5930,8 +5930,8 @@
       const { t0, t1 } = range;
       const wins = range.wins || [];
       const multi = daySpan >= 2;
-      // 多日不畫底部 X 文字（靠十字線讀時間），只留窄底邊
-      const padL = 48, padR = 33, padT = 10, padB = multi ? 8 : 22;
+      // 多日底部畫「M/D」日期（2026-12-27 老公：標註一下日期），要留 18px 給標籤
+      const padL = 48, padR = 33, padT = 10, padB = multi ? 18 : 22;
       // 附圖高度：把手拖動改合計高度，成交量與內外盤平均分配（老公 2026-12-11）
       const showSub = (showImb && !multi) ? true : false;
       const subH = Math.max(60, Math.min(260, subTotal));
@@ -5972,9 +5972,36 @@
         ctx.stroke();
         ctx.fillText(String(Math.round(pv)), 4, y + 4);
       }
-      // 僅當日畫小時刻度文字；多日不畫 X 軸文字（避免重疊）
+      // 當日畫小時刻度；多日改畫「M/D」日期（每交易日一段，標在段中央）
       ctx.textAlign = "center";
-      if (!multi) {
+      if (multi) {
+        // 交易日起點以夜盤 15:00 算：時間 +9 小時後取日期，凌晨 00–05 才會歸到同一個交易日
+        const dayKeyOf = (t) => {
+          const d = new Date(t + 9 * 3600000);
+          return (d.getMonth() + 1) + "/" + d.getDate();
+        };
+        const segs = [];
+        let curSeg = null;
+        for (let i = 0; i < pts.length; i++) {
+          const k = dayKeyOf(pts[i].time);
+          if (!curSeg || curSeg.k !== k) { curSeg = { k: k, i0: i, i1: i }; segs.push(curSeg); }
+          curSeg.i1 = i;
+        }
+        ctx.strokeStyle = "#eef0f2";
+        for (let si = 0; si < segs.length; si++) {
+          const sg = segs[si];
+          const xa = xAtI(sg.i0, pts[sg.i0].time);
+          const xb = xAtI(sg.i1, pts[sg.i1].time);
+          if (si > 0) {
+            ctx.beginPath();
+            ctx.moveTo(Math.round(xa) + 0.5, padT);
+            ctx.lineTo(Math.round(xa) + 0.5, padT + chP);
+            ctx.stroke();
+          }
+          ctx.fillText(sg.k, Math.round((xa + xb) / 2), h - 5);
+        }
+        ctx.strokeStyle = "#e5e7eb";
+      } else {
         const hour0 = new Date(t0);
         hour0.setMinutes(0, 0, 0);
         if (hour0.getTime() < t0) hour0.setHours(hour0.getHours() + 1);
@@ -9183,7 +9210,7 @@
     })();
     (function purgeOldMinCache() {
       try {
-        const VER = "5.03";
+        const VER = "5.04";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
