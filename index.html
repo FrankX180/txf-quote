@@ -526,9 +526,9 @@
     }
     table.q td.lab { color: #6b7280; }
     .ob { width: 100%; border-collapse: collapse; font-size: 15px; margin-top: 0; table-layout: fixed; font-weight: 700; }
-    .ob col.c-qty { width: 56px; }
+    .ob col.c-qty { width: 48px; }
     .ob col.c-bar { width: auto; }
-    .ob col.c-px { width: 58px; }
+    .ob col.c-px { width: 56px; }
     .ob td { padding: 2px 3px; font-variant-numeric: tabular-nums; }
     .ob td.qty { white-space: nowrap; }
     .ob .bid { color: var(--up); }
@@ -589,11 +589,11 @@
     .twnbasis { display: inline-block; margin-top: 2px; font-size: 11px; color: #9ca3af; font-weight: 400; letter-spacing: 0; }
 .twnage { display: inline-block; margin-left: 4px; padding: 0 4px; border-radius: 3px; font-size: 10px; font-weight: 400; color: #9ca3af; background: rgba(156,163,175,.14); }
 .twnage.stale { color: #f59e0b; background: rgba(245,158,11,.14); }
+    /* 量能條＝細長橫條（2026-12-27 老公糾正：要的是「橫向長度」，不是高度／粗細）：
+       - 高度固定 12px，長度依成交量比例，右買／左賣都貼齊格子外緣（padding 0 讓長度吃滿） */
     .ob td.bar-bid, .ob td.bar-ask { padding: 0; }
-    /* 量能條頂滿整列（2026-12-24 老公：最左邊 21 那格應該頂到底）：
-       原本是 14px 高的 span 浮在列中間，現在改用儲存格背景漸層，自動填滿列高 */
-    .ob td.bar-bid { background-image: linear-gradient(to left, var(--up) 0, var(--up) var(--w, 0%), transparent var(--w, 0%)); }
-    .ob td.bar-ask { background-image: linear-gradient(to right, var(--dn) 0, var(--dn) var(--w, 0%), transparent var(--w, 0%)); }
+    .szbar { display: block; height: 12px; border-radius: 1px; background: var(--dn); max-width: 100%; }
+    .szbar.r { background: var(--up); margin-left: auto; }
     .ob .rng { white-space: normal; line-height: 1.15; }
     .ob .rng .src { display: block; font-style: normal; font-size: 11px; font-weight: 600; color: var(--muted); }
     .foot {
@@ -2419,10 +2419,10 @@
         const aw = Math.round((asz / maxSz) * 100);
         ob += `<tr>
           <td class="qty bid">${fmt(x["CBidSize" + i])}</td>
-          <td class="bar-bid" style="--w:${bw}%"></td>
+          <td class="bar-bid"><span class="szbar r" style="width:${bw}%"></span></td>
           <td class="pxb">${fmt(x["CBidPrice" + i])}</td>
           <td class="pxa">${fmt(x["CAskPrice" + i])}</td>
-          <td class="bar-ask" style="--w:${aw}%"></td>
+          <td class="bar-ask"><span class="szbar" style="width:${aw}%"></span></td>
           <td class="qty ask">${fmt(x["CAskSize" + i])}</td>
         </tr>`;
       });
@@ -9178,7 +9178,7 @@
     })();
     (function purgeOldMinCache() {
       try {
-        const VER = "4.97";
+        const VER = "4.98";
         const f = document.getElementById("verFoot");
         if (f) f.textContent = VER; // footer 版本與 VER 同源（禁止靜態漂移）
         if (localStorage.getItem("txfMinVer") !== VER) { // 版號變更即清 1 分 K 快取（4.00 起）
