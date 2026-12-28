@@ -1,5 +1,5 @@
 {
-  "fetchedAt": "2026-12-28 21:16:45",
+  "fetchedAt": "2026-12-28 21:28:02",
   "source": "yahoo tw.stock StockServices.stockList WTX& WCDF& WCCF&",
   "session": "night",
   "night": {
@@ -15,31 +15,31 @@
     "CRefPrice": "37983",
     "CDiff": "-138",
     "CDiffRate": "-0.36",
-    "CTotalVolume": "10489",
+    "CTotalVolume": "10593",
     "CDate": "20261228",
-    "CTime": "211645",
-    "inMarket": "5187",
-    "outMarket": "5256",
+    "CTime": "212733",
+    "inMarket": "5245",
+    "outMarket": "5302",
     "marketStatus": "close",
-    "CBidPrice1": "37845",
-    "CBidSize1": "2",
-    "CAskPrice1": "37849",
-    "CAskSize1": "4",
-    "CBidPrice2": "37843",
-    "CBidSize2": "1",
-    "CAskPrice2": "37850",
+    "CBidPrice1": "37839",
+    "CBidSize1": "1",
+    "CAskPrice1": "37843",
+    "CAskSize1": "2",
+    "CBidPrice2": "37837",
+    "CBidSize2": "2",
+    "CAskPrice2": "37844",
     "CAskSize2": "4",
-    "CBidPrice3": "37842",
+    "CBidPrice3": "37836",
     "CBidSize3": "2",
-    "CAskPrice3": "37851",
-    "CAskSize3": "1",
-    "CBidPrice4": "37841",
-    "CBidSize4": "3",
-    "CAskPrice4": "37852",
-    "CAskSize4": "5",
-    "CBidPrice5": "37840",
-    "CBidSize5": "1",
-    "CAskPrice5": "37853",
+    "CAskPrice3": "37845",
+    "CAskSize3": "4",
+    "CBidPrice4": "37833",
+    "CBidSize4": "2",
+    "CAskPrice4": "37846",
+    "CAskSize4": "2",
+    "CBidPrice5": "37832",
+    "CBidSize5": "2",
+    "CAskPrice5": "37849",
     "CAskSize5": "4"
   },
   "day": {
@@ -86,16 +86,16 @@
     {
       "symbol": "WCDF&",
       "name": "台積電期貨近一",
-      "last": "2122",
-      "diff": "-7",
-      "rate": "-0.33"
+      "last": "2123",
+      "diff": "-6",
+      "rate": "-0.28"
     },
     {
       "symbol": "WCCF&",
       "name": "聯電期貨近一",
-      "last": "81.8",
-      "diff": "-0.4",
-      "rate": "-0.49"
+      "last": "81.7",
+      "diff": "-0.5",
+      "rate": "-0.61"
     }
   ]
 }
