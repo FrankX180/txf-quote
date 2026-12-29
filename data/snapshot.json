@@ -1,7 +1,7 @@
 {
-  "fetchedAt": "2026-12-30 05:01:46",
+  "fetchedAt": "2026-12-30 06:20:39",
   "source": "yahoo tw.stock StockServices.stockList WTX& WCDF& WCCF&",
-  "session": "night",
+  "session": "",
   "night": {
     "SymbolID": "WTX&",
     "DispCName": "台指期近一",
@@ -10,8 +10,8 @@
     "COpenPrice": "39079",
     "CHighPrice": "39303",
     "CLowPrice": "38613",
-    "CCeilPrice": "42986",
-    "CFloorPrice": "35172",
+    "CCeilPrice": "",
+    "CFloorPrice": "",
     "CRefPrice": "39079",
     "CDiff": "-370",
     "CDiffRate": "-0.95",
