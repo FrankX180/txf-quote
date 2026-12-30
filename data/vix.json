@@ -1,16 +1,16 @@
 {
- "fetchedAt": "2026-12-30 09:09:22",
+ "fetchedAt": "2026-12-30 16:16:53",
  "source": "taifex_vix+mis",
  "unit": "VIXTWN",
  "note": "官網月檔僅近月，長歷史由本檔每日累積；不讀任何外部專案",
  "latest": {
   "date": "2026-12-30",
-  "close": 39.45
+  "close": 38.08
  },
  "history": [
   {
    "date": "2026-12-30",
-   "close": 39.45
+   "close": 38.08
   },
   {
    "date": "2026-12-29",
